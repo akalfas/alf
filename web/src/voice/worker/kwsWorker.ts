@@ -143,6 +143,7 @@ function toProbRecord(arr: Float32Array): Record<KwsClassName, number> {
 }
 
 const currProbs = new Float32Array(NUM_CLASSES);
+const fast2Probs = new Float32Array(NUM_CLASSES);
 const smoothedProbs = new Float32Array(NUM_CLASSES);
 
 async function handleInit(msg: WorkerInitMessage): Promise<void> {
@@ -203,26 +204,32 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
     softmaxInto(logits, currProbs);
 
     if (msg.bypassSmoothing) {
+      fast2Probs.set(currProbs);
       smoothedProbs.set(currProbs);
     } else if (histFrames === 0) {
       prevProbs1.set(currProbs);
+      fast2Probs.set(currProbs);
       smoothedProbs.set(currProbs);
       histFrames = 1;
     } else if (histFrames === 1) {
       for (let i = 0; i < NUM_CLASSES; i++) {
-        smoothedProbs[i] = 0.5 * (prevProbs1[i] + currProbs[i]);
+        const avg2 = 0.5 * (prevProbs1[i] + currProbs[i]);
+        fast2Probs[i] = avg2;
+        smoothedProbs[i] = avg2;
       }
       prevProbs2.set(prevProbs1);
       prevProbs1.set(currProbs);
       histFrames = 2;
     } else {
-      // 3-frame moving average (105 ms across 15-165 ms plateau) prevents mid-word partial triggers
+      // 2-frame smoothing (70 ms) for crisp monosyllables (`pas`, `stop`);
+      // 3-frame smoothing (105 ms) for disyllables (`sezi`, `culcat`, `bravo`)
       const inv3 = 1.0 / 3.0;
       for (let i = 0; i < NUM_CLASSES; i++) {
+        fast2Probs[i] = 0.5 * (prevProbs1[i] + currProbs[i]);
         smoothedProbs[i] = (prevProbs2[i] + prevProbs1[i] + currProbs[i]) * inv3;
-        prevProbs2[i] = prevProbs1[i];
-        prevProbs1[i] = currProbs[i];
       }
+      prevProbs2.set(prevProbs1);
+      prevProbs1.set(currProbs);
     }
 
     const dspMs = Number((tDsp - t0).toFixed(2));
@@ -251,19 +258,26 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
 
     if (tailPeak >= 0.0018 || msg.bypassSmoothing) {
       let bestIdx = 0;
-      let bestProb = smoothedProbs[0];
-      for (let c = 1; c < NUM_COMMANDS; c++) {
-        if (smoothedProbs[c] > bestProb) {
-          bestProb = smoothedProbs[c];
+      let bestProb = 0;
+      for (let c = 0; c < NUM_COMMANDS; c++) {
+        // Use 2-frame window on crisp monosyllables (`pas` = 2, `stop` = 3), 3-frame on disyllables
+        const p = c === 2 || c === 3 ? fast2Probs[c] : smoothedProbs[c];
+        if (p > bestProb) {
+          bestProb = p;
           bestIdx = c;
         }
       }
 
+      const isShortMono = bestIdx === 2 || bestIdx === 3;
+      const effectiveThresh = isShortMono ? Math.min(commandThreshold, 0.78) : commandThreshold;
+      const unkVal = isShortMono ? fast2Probs[IDX_UNKNOWN] : smoothedProbs[IDX_UNKNOWN];
+      const noiseVal = isShortMono ? fast2Probs[IDX_NOISE] : smoothedProbs[IDX_NOISE];
+
       const now = performance.now();
       if (
-        bestProb >= commandThreshold &&
-        smoothedProbs[IDX_UNKNOWN] < unknownMaxProb &&
-        smoothedProbs[IDX_NOISE] < 0.30 &&
+        bestProb >= effectiveThresh &&
+        unkVal < unknownMaxProb &&
+        noiseVal < 0.30 &&
         now - lastCommandFiredAt[bestIdx] >= cooldownMs
       ) {
         lastCommandFiredAt[bestIdx] = now;

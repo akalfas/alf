@@ -292,7 +292,18 @@ class RightAlignedKWSDataset(Dataset):
             taper = np.linspace(1.0, 0.0, 9, dtype=np.float32)[:, np.newaxis]
             out[:9, :] += f0_gain * taper
 
-        # 2. Random spectral tilt (soft/casual low-effort voice vs bright/loud projected voice)
+        # 2. Gentle multi-speaker formant shift (±0.85 Mel bins = ±6% vocal tract length)
+        # so new speakers (different male/female vocal tracts) generalize cleanly without merging /u/ and /ə/!
+        if rng.random() < 0.70:
+            vtlp_scale = float(rng.uniform(0.94, 1.06))
+            bins = np.arange(n_mels, dtype=np.float64)
+            src = np.clip(bins * vtlp_scale, 0.0, float(n_mels - 1))
+            i0 = np.floor(src).astype(np.int32)
+            i1 = np.minimum(n_mels - 1, i0 + 1)
+            fr = (src - i0).astype(np.float32)[:, np.newaxis]
+            out = (1.0 - fr) * out[i0, :] + fr * out[i1, :]
+
+        # 3. Random spectral tilt (soft/casual low-effort voice vs bright/loud projected voice)
         if rng.random() < 0.80:
             tilt_amp = float(rng.uniform(-0.75, 0.75))
             ramp = np.linspace(-tilt_amp, tilt_amp, n_mels, dtype=np.float32)[:, np.newaxis]
@@ -334,6 +345,12 @@ class RightAlignedKWSDataset(Dataset):
                 window = self._sample_noise_bed(rng)
         else:
             word = rec.waveform.copy()
+            # In Romanian casual speech, final '-p' in "stop" is often unreleased (no puff of air);
+            # attenuate the final 30-55 ms burst 40% of the time so unreleased [stop̚] matches too!
+            if self.is_train and rec.label == "stop" and word.size > 1600 and rng.random() < 0.42:
+                taper_len = min(word.size // 3, int(rng.uniform(0.030, 0.055) * SAMPLE_RATE))
+                word[-taper_len:] *= np.linspace(1.0, 0.08, taper_len, dtype=np.float32)
+
             if self.is_train and rng.random() < 0.82:
                 word = _warp_intonation_and_tempo(word, rng)
 
@@ -401,7 +418,8 @@ def build_weighted_sampler(records: list[AudioClipRecord]) -> WeightedRandomSamp
 
     class_weight_sums = np.maximum(class_weight_sums, 1e-8)
     target_class_share = {
-        "unknown": 1.7,
+        "stop": 1.18,
+        "unknown": 1.65,
         "noise": 1.1,
     }
 

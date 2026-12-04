@@ -130,8 +130,8 @@ export class AlfVoiceEngine {
 
   constructor(options: AlfVoiceEngineOptions = {}) {
     this.options = {
-      modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-5cmd",
-      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-5cmd",
+      modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-tudor",
+      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-tudor",
       wasmPaths: options.wasmPaths ?? "/ort/",
       commandThreshold: options.commandThreshold ?? 0.84,
       unknownMaxProb: options.unknownMaxProb ?? 0.30,
