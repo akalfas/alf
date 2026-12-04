@@ -1,9 +1,30 @@
-import { PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import {
+  PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AlfInteractiveEngine, CommandId, RawRigBundle } from "../engine/alfEngine";
+import {
+  AlfVoiceEngine,
+  buildExternalBrowserBreakoutUrl,
+  isEmbeddedInAppBrowser,
+  MicPermissionBlockedError,
+  VoiceCommandEvent,
+} from "../voice/AlfVoiceEngine";
 
 type PinchMode = "compare" | "lbs" | "dqs";
 
 export type StoryLang = "ro" | "en";
+
+const EMBED_VOICE_WORDS = [
+  { id: "pas", label: "Pas" },
+  { id: "stop", label: "Stop" },
+  { id: "sezi", label: "Șezi" },
+  { id: "culcat", label: "Culcat" },
+  { id: "bravo", label: "Bravo" },
+] as const;
 
 /**
  * Interactive Widget #1: Real-time visual comparison of classic bone-blending
@@ -299,10 +320,21 @@ export function LiveAlfEmbed({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AlfInteractiveEngine | null>(null);
+  const voiceEngineRef = useRef<AlfVoiceEngine | null>(null);
+  const voiceToastTimerRef = useRef<number>(0);
+  const lastVoiceActivityMsRef = useRef<number>(0);
 
   const [xRay, setXRay] = useState(defaultXRay);
   const [springVal, setSpringVal] = useState(1.0);
   const [activeCmd, setActiveCmd] = useState<CommandId>("sezi");
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceHeardCmd, setVoiceHeardCmd] = useState<
+    "pas" | "stop" | "sezi" | "culcat" | "bravo" | null
+  >(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [showBrowserBreakout, setShowBrowserBreakout] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const isEn = lang === "en";
 
   useEffect(() => {
@@ -310,6 +342,117 @@ export function LiveAlfEmbed({
       engineRef.current.lang = lang;
     }
   }, [lang]);
+
+  useEffect(() => {
+    if (!fullPlayground) return;
+    const voice = new AlfVoiceEngine({ commandThreshold: 0.84 });
+    voiceEngineRef.current = voice;
+
+    const unsubReflex = voice.onAttentionReflex(() => {
+      lastVoiceActivityMsRef.current = performance.now();
+      engineRef.current?.triggerAttentionReflex(1.15);
+    });
+
+    const unsubCmd = voice.onCommand((ev: VoiceCommandEvent) => {
+      lastVoiceActivityMsRef.current = performance.now();
+      const eng = engineRef.current;
+      if (!eng) return;
+      eng.dismissOnboarding();
+
+      if (ev.command === "sezi") {
+        eng.issueCommand("sezi", false, false, false);
+        setActiveCmd("sezi");
+      } else if (ev.command === "culcat") {
+        eng.issueCommand("culcat", false, false, false);
+        setActiveCmd("culcat");
+      } else if (ev.command === "pas") {
+        eng.issueCommand("la_pas", false, false, false);
+        setActiveCmd("la_pas");
+      } else if (ev.command === "stop") {
+        eng.issueCommand("stop", false, false, false);
+        setActiveCmd("stop");
+      } else if (ev.command === "bravo") {
+        eng.giveTreat();
+        eng.triggerAttentionReflex(1.0 + ev.prosody.enthusiasm * 0.8);
+      }
+
+      setVoiceHeardCmd(ev.command);
+      if (voiceToastTimerRef.current) window.clearTimeout(voiceToastTimerRef.current);
+      voiceToastTimerRef.current = window.setTimeout(() => setVoiceHeardCmd(null), 1350);
+    });
+
+    const unsubErr = voice.onError((msg) => {
+      setVoiceError(msg);
+    });
+
+    return () => {
+      unsubReflex();
+      unsubCmd();
+      unsubErr();
+      if (voiceToastTimerRef.current) window.clearTimeout(voiceToastTimerRef.current);
+      engineRef.current?.setVoiceCaptureContext(false, null);
+      voice.dispose();
+      voiceEngineRef.current = null;
+      setVoiceActive(false);
+    };
+  }, [fullPlayground]);
+
+  useEffect(() => {
+    if (!voiceActive) return;
+    const timer = window.setInterval(() => {
+      if (performance.now() - lastVoiceActivityMsRef.current >= 90_000) {
+        const voice = voiceEngineRef.current;
+        if (voice?.isRunning) {
+          engineRef.current?.setVoiceCaptureContext(false, null);
+          void voice.stop();
+          setVoiceActive(false);
+          setVoiceHeardCmd(null);
+        }
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [voiceActive]);
+
+  const handleToggleVoice = useCallback(async () => {
+    const voice = voiceEngineRef.current;
+    const eng = engineRef.current;
+    if (!voice) return;
+    setVoiceError(null);
+
+    if (voice.isRunning) {
+      eng?.setVoiceCaptureContext(false, null);
+      await voice.stop();
+      setVoiceActive(false);
+      setVoiceHeardCmd(null);
+      return;
+    }
+
+    if (isEmbeddedInAppBrowser()) {
+      setShowBrowserBreakout(true);
+      return;
+    }
+
+    setVoiceLoading(true);
+    eng?.setVoiceCaptureContext(true, null);
+    try {
+      await voice.start();
+      lastVoiceActivityMsRef.current = performance.now();
+      eng?.setVoiceCaptureContext(true, voice.audioContext);
+      eng?.dismissOnboarding();
+      eng?.triggerAttentionReflex(1.0);
+      setVoiceActive(true);
+    } catch (err) {
+      eng?.setVoiceCaptureContext(false, null);
+      setVoiceActive(false);
+      if (err instanceof MicPermissionBlockedError) {
+        setShowBrowserBreakout(true);
+      } else {
+        setVoiceError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setVoiceLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!bundle) return;
@@ -372,8 +515,8 @@ export function LiveAlfEmbed({
         <strong>
           {fullPlayground
             ? isEn
-              ? "Hold and move your finger or mouse in front of Alf"
-              : "Ține apăsat și plimbă degetul sau mouse-ul în fața lui Alf"
+              ? "Hold and move your finger in front of Alf or tap the Beta mic"
+              : "Ține apăsat și plimbă degetul în fața lui Alf sau apasă pe microfonul Beta"
             : isEn
               ? "The hidden 24-bone skeleton and the springs on his tail, ears, and chest"
               : "Scheletul invizibil (24 de oase) și arcurile de pe coadă, urechi și piept"}
@@ -389,27 +532,183 @@ export function LiveAlfEmbed({
             {isEn ? "Loading Alf's vector character…" : "Se încarcă rig-ul vectorial al lui Alf…"}
           </div>
         ) : (
-          <canvas
-            ref={canvasRef}
-            className="alf-canvas"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const [px, py] = toLocal(e);
-              engineRef.current?.handlePointerDown(px, py);
-            }}
-            onPointerMove={(e) => {
-              const [px, py] = toLocal(e);
-              engineRef.current?.handlePointerMove(px, py);
-            }}
-            onPointerUp={(e) => {
-              const [px, py] = toLocal(e);
-              engineRef.current?.handlePointerUp(px, py);
-            }}
-            onPointerCancel={(e) => {
-              const [px, py] = toLocal(e);
-              engineRef.current?.handlePointerUp(px, py);
-            }}
-          />
+          <>
+            <canvas
+              ref={canvasRef}
+              className="alf-canvas"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                const [px, py] = toLocal(e);
+                engineRef.current?.handlePointerDown(px, py);
+              }}
+              onPointerMove={(e) => {
+                const [px, py] = toLocal(e);
+                engineRef.current?.handlePointerMove(px, py);
+              }}
+              onPointerUp={(e) => {
+                const [px, py] = toLocal(e);
+                engineRef.current?.handlePointerUp(px, py);
+              }}
+              onPointerCancel={(e) => {
+                const [px, py] = toLocal(e);
+                engineRef.current?.handlePointerUp(px, py);
+              }}
+            />
+
+            {fullPlayground && (
+              <>
+                <button
+                  type="button"
+                  data-voice-trigger="true"
+                  className={`minimal-mic-btn is-embed-mic${voiceActive ? " is-listening" : ""}`}
+                  onClick={() => void handleToggleVoice()}
+                  aria-label={
+                    voiceActive
+                      ? isEn
+                        ? "Stop microphone"
+                        : "Oprește microfonul"
+                      : isEn
+                        ? "Start Romanian voice commands (Beta)"
+                        : "Pornește comenzile vocale în română (Beta)"
+                  }
+                  aria-pressed={voiceActive}
+                  title={
+                    voiceActive
+                      ? isEn
+                        ? "Listening in Romanian: Pas, Stop, Șezi, Culcat, Bravo"
+                        : "Microfon activ: spune Pas, Stop, Șezi, Culcat, Bravo"
+                      : isEn
+                        ? "Try Romanian voice commands (Beta)"
+                        : "Pornește comenzile vocale (Beta)"
+                  }
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10a7 7 0 0 0 14 0" />
+                    <line x1="12" y1="17" x2="12" y2="21" />
+                    <line x1="8" y1="21" x2="16" y2="21" />
+                  </svg>
+                  {(voiceLoading || voiceActive) && (
+                    <span className="minimal-mic-label">
+                      {voiceLoading
+                        ? isEn
+                          ? "Loading…"
+                          : "Pregătesc…"
+                        : isEn
+                          ? "Listening"
+                          : "Ascult"}
+                    </span>
+                  )}
+                  <span className="mic-beta-tag">BETA</span>
+                </button>
+
+                {voiceActive && (
+                  <div
+                    className="voice-words-pill"
+                    role="status"
+                    aria-label={
+                      isEn
+                        ? "Available voice commands in Romanian"
+                        : "Comenzi vocale disponibile în română"
+                    }
+                  >
+                    <span className="voice-live-dot" aria-hidden="true" />
+                    <span className="voice-words-prefix">
+                      {isEn ? "In Romanian:" : "În română:"}
+                    </span>
+                    <div className="voice-words-list">
+                      {EMBED_VOICE_WORDS.map((w) => (
+                        <span
+                          key={w.id}
+                          className={`voice-word-chip${voiceHeardCmd === w.id ? " is-heard" : ""}`}
+                        >
+                          {w.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {voiceError && (
+                  <div className="stage-voice-error" role="alert">
+                    {voiceError}
+                  </div>
+                )}
+
+                {showBrowserBreakout && (() => {
+                  const targetUrl = `${window.location.origin}/?voice=1`;
+                  const breakout = buildExternalBrowserBreakoutUrl(targetUrl);
+                  return (
+                    <div
+                      className="centered-stage-popup"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label={
+                        isEn
+                          ? "Open in browser for microphone access"
+                          : "Deschide în browser pentru microfon"
+                      }
+                    >
+                      <div className="centered-popup-text">
+                        <strong>
+                          {isEn
+                            ? `Open in ${breakout.browserLabel} for voice`
+                            : `Deschide în ${breakout.browserLabel} pentru voce`}
+                        </strong>
+                        <span>
+                          {isEn
+                            ? `LinkedIn and WhatsApp in-app browsers block microphone access on mobile (make sure Microphone is allowed in ${breakout.browserLabel}).`
+                            : `Fereastra internă din LinkedIn sau WhatsApp nu dă acces paginilor web la microfon (și asigură-te că ai permis Microfonul în ${breakout.browserLabel}).`}
+                        </span>
+                      </div>
+                      <div className="centered-popup-actions">
+                        <a href={breakout.href} className="advisor-dismiss-btn popup-link-btn">
+                          {isEn
+                            ? `Open in ${breakout.browserLabel} →`
+                            : `Deschide în ${breakout.browserLabel} →`}
+                        </a>
+                        <button
+                          type="button"
+                          className="popup-secondary-btn"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(targetUrl).then(() => {
+                              setCopiedLink(true);
+                              window.setTimeout(() => setCopiedLink(false), 2000);
+                            });
+                          }}
+                        >
+                          {copiedLink
+                            ? isEn
+                              ? "Link copied!"
+                              : "Link copiat!"
+                            : isEn
+                              ? "Copy link"
+                              : "Copiază linkul"}
+                        </button>
+                        <button
+                          type="button"
+                          className="popup-secondary-btn"
+                          onClick={() => setShowBrowserBreakout(false)}
+                        >
+                          {isEn ? "Close" : "Închide"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </>
         )}
       </div>
 
@@ -442,6 +741,29 @@ export function LiveAlfEmbed({
           >
             {isEn ? "Treat" : "Recompensă"}
           </button>
+          {fullPlayground && (
+            <button
+              type="button"
+              data-voice-trigger="true"
+              className={`seg-btn is-voice-seg${voiceActive ? " is-listening" : ""}`}
+              onClick={() => void handleToggleVoice()}
+            >
+              <span>
+                {voiceLoading
+                  ? isEn
+                    ? "Voice…"
+                    : "Voce…"
+                  : voiceActive
+                    ? isEn
+                      ? "● Voice ON"
+                      : "● Voce ON"
+                    : isEn
+                      ? "Voice"
+                      : "Voce"}
+              </span>
+              <span className="mic-beta-tag">BETA</span>
+            </button>
+          )}
           <button
             type="button"
             className={`seg-btn${xRay ? " is-selected" : ""}`}

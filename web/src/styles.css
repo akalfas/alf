@@ -1135,6 +1135,38 @@ body {
   height: 380px;
 }
 
+.story-embed-stage .minimal-mic-btn.is-embed-mic {
+  top: 0.65rem;
+  right: 0.65rem;
+}
+
+.story-embed-stage .centered-stage-popup {
+  top: 50%;
+}
+
+@media (max-width: 780px) {
+  .story-embed-stage .voice-words-pill {
+    top: calc(0.65rem + 52px);
+  }
+}
+
+.story-inline-btns .seg-btn.is-voice-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.story-inline-btns .seg-btn.is-voice-seg.is-listening {
+  background-color: var(--accent-forest);
+  border-color: var(--accent-forest);
+  color: var(--ink-on-accent);
+}
+
+.story-inline-btns .seg-btn.is-voice-seg.is-listening .mic-beta-tag {
+  background-color: oklch(0.985 0.006 85 / 0.22);
+  color: var(--ink-on-accent);
+}
+
 .story-lab-controls {
   padding: 0.85rem 1rem 1rem;
   border-top: 1px solid var(--border-hairline);
