@@ -109,13 +109,16 @@ export class TactileFeedback {
         // Ignore
       }
     }
-    if (active && sharedCtx) {
+    if (active) {
       if (this.audioCtx && this.ownsAudioCtx && this.audioCtx !== sharedCtx) {
         void this.audioCtx.close().catch(() => {});
+        this.audioCtx = null;
       }
-      this.audioCtx = sharedCtx;
-      this.ownsAudioCtx = false;
-    } else if (!active && !this.ownsAudioCtx) {
+      if (sharedCtx) {
+        this.audioCtx = sharedCtx;
+        this.ownsAudioCtx = false;
+      }
+    } else if (!this.ownsAudioCtx) {
       this.audioCtx = null;
       this.ownsAudioCtx = true;
     }

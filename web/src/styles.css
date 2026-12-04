@@ -184,6 +184,30 @@ body {
   transform: scale(0.96);
 }
 
+.minimal-mic-btn:disabled,
+.top-pill-btn:disabled,
+.seg-btn:disabled,
+.toggle-chip:disabled {
+  cursor: wait;
+  opacity: 0.88;
+}
+
+.mic-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent-terracotta);
+  flex-shrink: 0;
+  animation: micSpin 0.72s linear infinite;
+}
+
+@keyframes micSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .minimal-mic-btn.is-listening {
   background-color: var(--accent-forest);
   border-color: var(--accent-forest);
@@ -1536,7 +1560,8 @@ body {
     transition: none;
   }
 
-  .rotate-phone-icon {
+  .rotate-phone-icon,
+  .mic-spinner {
     animation: none;
   }
 }

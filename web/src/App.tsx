@@ -123,17 +123,14 @@ export function App() {
   const [portraitBannerDismissed, setPortraitBannerDismissed] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
-  const [voiceModelReady, setVoiceModelReady] = useState(false);
   const [voiceHeardCmd, setVoiceHeardCmd] = useState<
     "pas" | "stop" | "sezi" | "culcat" | "bravo" | null
   >(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [showBrowserBreakout, setShowBrowserBreakout] = useState(false);
+  const [showBrowserBreakout, setShowBrowserBreakout] = useState<boolean>(() =>
+    isEmbeddedInAppBrowser()
+  );
   const [copiedLink, setCopiedLink] = useState(false);
-  const [voiceReadyPrompt, setVoiceReadyPrompt] = useState<boolean>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get("voice") === "1";
-  });
 
   // Automatically detect mobile portrait orientation to recommend rotating to landscape
   useEffect(() => {
@@ -223,18 +220,13 @@ export function App() {
     const voice = new AlfVoiceEngine({ commandThreshold: 0.84 });
     voiceEngineRef.current = voice;
 
-    // Start WASM preload immediately at 0 ms when arriving via `?voice=1` (from LinkedIn/WhatsApp),
-    // otherwise defer 400 ms so initial rig render stays priority #1
-    const hasVoiceParam = window.location.search.includes("voice=1");
-    const warmupTimer = window.setTimeout(
-      () => {
-        void voice
-          .ensureWorkerInitialized()
-          .then(() => setVoiceModelReady(true))
-          .catch(() => {});
-      },
-      hasVoiceParam ? 0 : 400
-    );
+    // Defer WASM preload 400 ms on real browsers so initial rig render stays priority #1
+    // (skip background preload inside embedded WebViews like LinkedIn where mic is blocked)
+    const warmupTimer = isEmbeddedInAppBrowser()
+      ? 0
+      : window.setTimeout(() => {
+          void voice.ensureWorkerInitialized().catch(() => {});
+        }, 400);
 
     const unsubReflex = voice.onAttentionReflex(() => {
       lastVoiceActivityMsRef.current = performance.now();
@@ -271,7 +263,7 @@ export function App() {
     });
 
     return () => {
-      window.clearTimeout(warmupTimer);
+      if (warmupTimer) window.clearTimeout(warmupTimer);
       unsubReflex();
       unsubCmd();
       unsubErr();
@@ -280,16 +272,14 @@ export function App() {
       voice.dispose();
       voiceEngineRef.current = null;
       setVoiceActive(false);
-      setVoiceModelReady(false);
     };
   }, [view]);
 
   const handleToggleVoice = useCallback(async () => {
     const voice = voiceEngineRef.current;
     const eng = engineRef.current;
-    if (!voice) return;
+    if (!voice || voice.isStarting) return;
     setVoiceError(null);
-    setVoiceReadyPrompt(false);
 
     if (voice.isRunning) {
       eng?.setVoiceCaptureContext(false, null);
@@ -299,7 +289,7 @@ export function App() {
       return;
     }
 
-    // Proactively intercept known embedded WebViews (LinkedIn, Instagram, Messenger)
+    // Proactively intercept known embedded WebViews (LinkedIn, WhatsApp, Instagram)
     // before triggering a broken getUserMedia prompt!
     if (isEmbeddedInAppBrowser()) {
       setShowBrowserBreakout(true);
@@ -307,7 +297,7 @@ export function App() {
     }
 
     setVoiceLoading(true);
-    // Lock audioSession into "play-and-record" synchronously BEFORE awaiting getUserMedia!
+    // Close any playback-only AudioContext and set "play-and-record" synchronously BEFORE getUserMedia!
     eng?.setVoiceCaptureContext(true, null);
     try {
       await voice.start();
@@ -316,9 +306,6 @@ export function App() {
       eng?.dismissOnboarding();
       eng?.triggerAttentionReflex(1.0);
       setVoiceActive(true);
-      if (window.location.search.includes("voice=1")) {
-        window.history.replaceState({}, "", window.location.pathname);
-      }
     } catch (err) {
       eng?.setVoiceCaptureContext(false, null);
       setVoiceActive(false);
@@ -576,13 +563,14 @@ export function App() {
             type="button"
             data-voice-trigger="true"
             className={`toggle-chip${voiceActive ? " is-on-tactile" : ""}`}
+            disabled={voiceLoading}
             onClick={() => {
               setMobileSheetOpen(false);
               void handleToggleVoice();
             }}
           >
             <span>Voce în română (Beta): Pas · Stop · Șezi · Culcat · Bravo</span>
-            <span>{voiceActive ? "ASCULT" : "OPRIT"}</span>
+            <span>{voiceLoading ? "SE ÎNCARCĂ…" : voiceActive ? "ASCULT" : "OPRIT"}</span>
           </button>
 
           <button
@@ -716,10 +704,12 @@ export function App() {
             type="button"
             data-voice-trigger="true"
             className={`top-pill-btn${voiceActive ? " is-active-pill" : ""}`}
+            disabled={voiceLoading}
             onClick={() => void handleToggleVoice()}
             title="Pornește/oprește comenzile vocale hands-free (Șezi, Culcat, Pas, Stop, Bravo)"
           >
-            <span>{voiceLoading ? "Voce…" : voiceActive ? "● Voce ON" : "Voce"}</span>
+            {voiceLoading && <span className="mic-spinner" aria-hidden="true" />}
+            <span>{voiceLoading ? "Se încarcă…" : voiceActive ? "● Voce ON" : "Voce"}</span>
             <span className="mic-beta-tag">BETA</span>
           </button>
 
@@ -775,37 +765,50 @@ export function App() {
               <button
                 type="button"
                 data-voice-trigger="true"
-                className={`minimal-mic-btn${voiceActive ? " is-listening" : ""}`}
+                className={`minimal-mic-btn${voiceActive ? " is-listening" : ""}${
+                  voiceLoading ? " is-loading" : ""
+                }`}
+                disabled={voiceLoading}
                 onClick={() => void handleToggleVoice()}
                 aria-label={
-                  voiceActive
-                    ? "Oprește microfonul"
-                    : "Pornește comenzile vocale (experimental Beta)"
+                  voiceLoading
+                    ? "Se pregătește microfonul…"
+                    : voiceActive
+                      ? "Oprește microfonul"
+                      : "Pornește comenzile vocale (experimental Beta)"
                 }
                 aria-pressed={voiceActive}
                 title={
                   voiceActive
-                    ? "Microfon activ — spune Șezi, Culcat, Pas, Stop, Bravo"
+                    ? "Microfon activ: spune Pas, Stop, Șezi, Culcat, Bravo"
                     : "Pornește comenzile vocale (Beta)"
                 }
               >
-                <svg
-                  width="17"
-                  height="17"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="9" y="2" width="6" height="12" rx="3" />
-                  <path d="M5 10a7 7 0 0 0 14 0" />
-                  <line x1="12" y1="17" x2="12" y2="21" />
-                  <line x1="8" y1="21" x2="16" y2="21" />
-                </svg>
-                {voiceActive && <span className="minimal-mic-label">Ascult</span>}
+                {voiceLoading ? (
+                  <span className="mic-spinner" aria-hidden="true" />
+                ) : (
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10a7 7 0 0 0 14 0" />
+                    <line x1="12" y1="17" x2="12" y2="21" />
+                    <line x1="8" y1="21" x2="16" y2="21" />
+                  </svg>
+                )}
+                {(voiceLoading || voiceActive) && (
+                  <span className="minimal-mic-label">
+                    {voiceLoading ? "Se încarcă…" : "Ascult"}
+                  </span>
+                )}
                 <span className="mic-beta-tag">BETA</span>
               </button>
 
@@ -836,58 +839,22 @@ export function App() {
                 </div>
               )}
 
-              {voiceReadyPrompt && !voiceActive && !showBrowserBreakout && (
-                <div className="centered-stage-popup" role="dialog" aria-label="Pornește vocea">
-                  <div className="centered-popup-text">
-                    <strong>Comenzi vocale în română (Beta)</strong>
-                    <span>
-                      Alf a făcut școala la{" "}
-                      <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
-                        Academia Canină
-                      </a>
-                      , așa că ascultă în română: „Pas”, „Stop”, „Șezi”, „Culcat” și „Bravo”.
-                    </span>
-                  </div>
-                  <div className="centered-popup-actions">
-                    <button
-                      type="button"
-                      data-voice-trigger="true"
-                      className="advisor-dismiss-btn is-forest"
-                      disabled={!voiceModelReady || voiceLoading}
-                      onClick={() => void handleToggleVoice()}
-                    >
-                      {!voiceModelReady
-                        ? "Pregătesc vocea…"
-                        : voiceLoading
-                          ? "Pornește…"
-                          : "Pornește microfonul"}
-                    </button>
-                    <button
-                      type="button"
-                      className="popup-secondary-btn"
-                      onClick={() => setVoiceReadyPrompt(false)}
-                    >
-                      Nu acum
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {showBrowserBreakout && (() => {
-                const targetUrl = `${window.location.origin}/?voice=1`;
+                const targetUrl = `${window.location.origin}${window.location.pathname}`;
                 const breakout = buildExternalBrowserBreakoutUrl(targetUrl);
                 return (
                   <div
                     className="centered-stage-popup"
                     role="dialog"
                     aria-modal="true"
-                    aria-label="Deschide în browser pentru microfon"
+                    aria-label="Deschide în browser"
                   >
                     <div className="centered-popup-text">
-                      <strong>Deschide în {breakout.browserLabel} pentru voce</strong>
+                      <strong>Deschide în {breakout.browserLabel}</strong>
                       <span>
-                        Fereastra internă din LinkedIn sau WhatsApp nu dă acces paginilor web la
-                        microfon (și asigură-te că ai permis Microfonul în {breakout.browserLabel}).
+                        Ești în fereastra internă din aplicație (LinkedIn / WhatsApp), unde
+                        microfonul este blocat. Pentru comenzile vocale și tot ecranul liber,
+                        mută-te în {breakout.browserLabel}.
                       </span>
                     </div>
                     <div className="centered-popup-actions">
@@ -911,7 +878,7 @@ export function App() {
                         className="popup-secondary-btn"
                         onClick={() => setShowBrowserBreakout(false)}
                       >
-                        Închide
+                        Continuă fără voce
                       </button>
                     </div>
                   </div>
@@ -945,8 +912,8 @@ export function App() {
               {isMobilePortrait &&
                 !portraitBannerDismissed &&
                 !voiceActive &&
-                !showBrowserBreakout &&
-                !voiceReadyPrompt && (
+                !voiceLoading &&
+                !showBrowserBreakout && (
                 <div className="landscape-advisor" role="status">
                   <svg
                     className="rotate-phone-icon"

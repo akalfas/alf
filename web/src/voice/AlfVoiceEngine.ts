@@ -161,6 +161,7 @@ export class AlfVoiceEngine {
   private wakeLock: WakeLockSentinel | null = null;
 
   private active = false;
+  private starting = false;
   private workerReady = false;
   private warmupMs = 0;
   private lastProbs: Record<KwsClassName, number> = { ...ZERO_PROBS };
@@ -200,6 +201,10 @@ export class AlfVoiceEngine {
 
   get audioContext(): AudioContext | null {
     return this.audioCtx;
+  }
+
+  get isStarting(): boolean {
+    return this.starting;
   }
 
   get workerWarmupMs(): number {
@@ -295,7 +300,7 @@ export class AlfVoiceEngine {
    * Must be invoked inside a synchronous user gesture (`click` / `touchend`) on iOS Safari.
    */
   async start(): Promise<void> {
-    if (this.active) return;
+    if (this.active || this.starting) return;
 
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error(
@@ -303,10 +308,12 @@ export class AlfVoiceEngine {
       );
     }
 
-    // 1. Kick off Worker WASM initialization in parallel, NEVER blocking AudioContext resume on network I/O!
+    this.starting = true;
+
+    // 1. Kick off Worker WASM initialization in parallel
     const workerPromise = this.ensureWorkerInitialized();
 
-    // 2. Switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE calling getUserMedia()
+    // 2. Switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE AudioContext & getUserMedia()
     const navAny = navigator as unknown as { audioSession?: { type: string } };
     const assertPlayAndRecord = () => {
       if (!navAny.audioSession) return;
@@ -322,7 +329,40 @@ export class AlfVoiceEngine {
     };
     assertPlayAndRecord();
 
-    // 3. Trigger getUserMedia synchronously on the user gesture turn
+    // 3. Create AND user-gesture-unlock AudioContext SYNCHRONOUSLY before awaiting getUserMedia()!
+    // Without synchronous gesture activation here, WebKit leaves a post-await AudioContext pending
+    // until the user touches the screen a second time.
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx({ latencyHint: "interactive" });
+    this.audioCtx = ctx;
+
+    try {
+      const unlockBuf = ctx.createBuffer(1, 1, 22050);
+      const unlockSrc = ctx.createBufferSource();
+      unlockSrc.buffer = unlockBuf;
+      unlockSrc.connect(ctx.destination);
+      unlockSrc.start(0);
+    } catch {
+      // Ignore if buffer warmup is unsupported
+    }
+    void ctx.resume().catch(() => {});
+
+    const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const resumeBounded = async (maxAttempts = 4): Promise<void> => {
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if ((ctx.state as string) === "running") return;
+        assertPlayAndRecord();
+        await Promise.race([ctx.resume().catch(() => {}), waitMs(260)]);
+        if ((ctx.state as string) === "running") return;
+        if (attempt + 1 < maxAttempts) {
+          await waitMs(90);
+        }
+      }
+    };
+
+    // 4. Trigger getUserMedia synchronously on the same user-gesture tick
     const streamPromise = navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -336,16 +376,8 @@ export class AlfVoiceEngine {
       const stream = await streamPromise;
       this.stream = stream;
 
-      // Re-assert play-and-record after app-switch (e.g. LinkedIn -> Safari) & permission dialog!
+      // Re-assert play-and-record and resume after iOS's "Allow Microphone" system dialog closes
       assertPlayAndRecord();
-
-      // 4. Create and resume AudioContext AFTER getUserMedia resolves (prevents iOS permission
-      // dialog or app-switch interruption from leaving an earlier AudioContext stuck suspended!)
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx({ latencyHint: "interactive" });
-      this.audioCtx = ctx;
 
       ctx.onstatechange = () => {
         if (this.active && this.audioCtx && this.audioCtx.state !== "running") {
@@ -354,9 +386,7 @@ export class AlfVoiceEngine {
         }
       };
 
-      if (ctx.state !== "running") {
-        await ctx.resume();
-      }
+      await resumeBounded(4);
 
       this.workletBlobUrl = createAlfWorkletBlobUrl();
       await ctx.audioWorklet.addModule(this.workletBlobUrl);
@@ -381,23 +411,29 @@ export class AlfVoiceEngine {
       worklet.connect(silentGain);
       silentGain.connect(ctx.destination);
 
-      if (ctx.state !== "running") {
-        await ctx.resume();
-      }
+      await resumeBounded(4);
 
       this.sourceNode = source;
       this.workletNode = worklet;
       this.keepAliveGain = silentGain;
-      this.active = true;
 
+      // Wait until the ONNX WASM model is 100% ready before reporting the mic as listening!
+      await Promise.all([workerPromise, this.acquireWakeLock()]);
+
+      if ((ctx.state as string) !== "running") {
+        await resumeBounded(3);
+      }
+
+      this.active = true;
       window.addEventListener("touchstart", this.handleGestureKeepAlive, { passive: true });
       window.addEventListener("click", this.handleGestureKeepAlive, { passive: true });
 
-      await Promise.all([workerPromise, this.acquireWakeLock()]);
       this.emitTelemetry();
     } catch (err) {
       await this.stop();
       throw toVoiceEngineError(err);
+    } finally {
+      this.starting = false;
     }
   }
 

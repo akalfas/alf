@@ -416,7 +416,7 @@ export function LiveAlfEmbed({
   const handleToggleVoice = useCallback(async () => {
     const voice = voiceEngineRef.current;
     const eng = engineRef.current;
-    if (!voice) return;
+    if (!voice || voice.isStarting) return;
     setVoiceError(null);
 
     if (voice.isRunning) {
@@ -560,16 +560,23 @@ export function LiveAlfEmbed({
                 <button
                   type="button"
                   data-voice-trigger="true"
-                  className={`minimal-mic-btn is-embed-mic${voiceActive ? " is-listening" : ""}`}
+                  className={`minimal-mic-btn is-embed-mic${voiceActive ? " is-listening" : ""}${
+                    voiceLoading ? " is-loading" : ""
+                  }`}
+                  disabled={voiceLoading}
                   onClick={() => void handleToggleVoice()}
                   aria-label={
-                    voiceActive
+                    voiceLoading
                       ? isEn
-                        ? "Stop microphone"
-                        : "Oprește microfonul"
-                      : isEn
-                        ? "Start Romanian voice commands (Beta)"
-                        : "Pornește comenzile vocale în română (Beta)"
+                        ? "Preparing microphone…"
+                        : "Se pregătește microfonul…"
+                      : voiceActive
+                        ? isEn
+                          ? "Stop microphone"
+                          : "Oprește microfonul"
+                        : isEn
+                          ? "Start Romanian voice commands (Beta)"
+                          : "Pornește comenzile vocale în română (Beta)"
                   }
                   aria-pressed={voiceActive}
                   title={
@@ -582,28 +589,32 @@ export function LiveAlfEmbed({
                         : "Pornește comenzile vocale (Beta)"
                   }
                 >
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="9" y="2" width="6" height="12" rx="3" />
-                    <path d="M5 10a7 7 0 0 0 14 0" />
-                    <line x1="12" y1="17" x2="12" y2="21" />
-                    <line x1="8" y1="21" x2="16" y2="21" />
-                  </svg>
+                  {voiceLoading ? (
+                    <span className="mic-spinner" aria-hidden="true" />
+                  ) : (
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="9" y="2" width="6" height="12" rx="3" />
+                      <path d="M5 10a7 7 0 0 0 14 0" />
+                      <line x1="12" y1="17" x2="12" y2="21" />
+                      <line x1="8" y1="21" x2="16" y2="21" />
+                    </svg>
+                  )}
                   {(voiceLoading || voiceActive) && (
                     <span className="minimal-mic-label">
                       {voiceLoading
                         ? isEn
                           ? "Loading…"
-                          : "Pregătesc…"
+                          : "Se încarcă…"
                         : isEn
                           ? "Listening"
                           : "Ascult"}
@@ -646,7 +657,7 @@ export function LiveAlfEmbed({
                 )}
 
                 {showBrowserBreakout && (() => {
-                  const targetUrl = `${window.location.origin}/?voice=1`;
+                  const targetUrl = `${window.location.origin}${window.location.pathname}`;
                   const breakout = buildExternalBrowserBreakoutUrl(targetUrl);
                   return (
                     <div
@@ -746,13 +757,15 @@ export function LiveAlfEmbed({
               type="button"
               data-voice-trigger="true"
               className={`seg-btn is-voice-seg${voiceActive ? " is-listening" : ""}`}
+              disabled={voiceLoading}
               onClick={() => void handleToggleVoice()}
             >
+              {voiceLoading && <span className="mic-spinner" aria-hidden="true" />}
               <span>
                 {voiceLoading
                   ? isEn
-                    ? "Voice…"
-                    : "Voce…"
+                    ? "Loading…"
+                    : "Se încarcă…"
                   : voiceActive
                     ? isEn
                       ? "● Voice ON"
