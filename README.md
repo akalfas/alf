@@ -35,45 +35,65 @@ This experimental (`Beta`) voice mode has its own trade-offs. Running the `592 K
 
 ```text
 .
+├── .env.example                         # Optional API key template for synthetic voice generation
 ├── docs/
-│   └── alf-preview.jpg              # Street photo vs. inked scene comparison
-├── pipeline/                        # Python scripts that turn video into the web rig
+│   └── alf-preview.jpg                  # Street photo vs. inked scene comparison
+├── scripts/
+│   └── start_iphone_https.sh            # Local Cloudflare HTTPS tunnel for testing mic on iPhone
+├── pipeline/                            # Offline Python scripts (motion rig + voice model)
 │   ├── samples/
-│   │   └── alf_street_8s.mp4        # 8-second street clip of Alf used as input
+│   │   └── alf_street_8s.mp4            # 8-second street clip of Alf used as input
 │   ├── assets/
-│   │   ├── alf-mers-1-contur.svg    # Initial traced silhouette
-│   │   └── alf-clean-contur.svg     # Cleaned-up standing illustration (22 KB)
+│   │   ├── alf-mers-1-contur.svg        # Initial traced silhouette
+│   │   └── alf-clean-contur.svg         # Cleaned-up standing illustration (22 KB)
 │   ├── poses/
-│   │   ├── alf_IMG_3333_pose.json   # Body points extracted from Alf's walk
+│   │   ├── alf_IMG_3333_pose.json       # Body points extracted from Alf's walk
 │   │   └── sample_dog_side_pose.json
-│   ├── infer_pose.py                # Detects the 17 body points in each video frame
-│   ├── camera_motion.py             # Removes handheld camera movement using the asphalt
-│   ├── kinematics.py                # Smooths noisy frames and keeps paws planted on the ground
-│   ├── build_clean_alf_svg.py       # Smooths curves and prepares the clean standing SVG
-│   ├── skinned_alf.py               # Connects the SVG outline to the 24-bone skeleton
-│   ├── alf_dresaj.py                # Blends walking with Stand, Sit, and Lie Down poses
-│   ├── export_web_rig.py            # Exports web/public/alf_rig_bundle.json (244 KB)
-│   ├── kws/                         # 5-command Romanian voice classifier (PyTorch -> 592 KB ONNX)
+│   ├── infer_pose.py                    # Detects the 17 body points in each video frame
+│   ├── camera_motion.py                 # Removes handheld camera movement using the asphalt
+│   ├── kinematics.py                    # Smooths noisy frames and keeps paws planted on the ground
+│   ├── build_clean_alf_svg.py           # Smooths curves and prepares the clean standing SVG
+│   ├── skinned_alf.py                   # Connects the SVG outline to the 24-bone skeleton
+│   ├── alf_dresaj.py                    # Blends walking with Stand, Sit, and Lie Down poses
+│   ├── export_web_rig.py                # Exports web/public/alf_rig_bundle.json (244 KB)
+│   ├── kws/                             # 5-command Romanian voice spotter (PyTorch -> 592 KB ONNX)
+│   │   ├── config.py                    # 16 kHz / 40-Mel / 1,000 ms window constants
+│   │   ├── dsp.py                       # Causal Log-Mel extractor mirrored in TypeScript
+│   │   ├── model.py                     # Dilated depthwise-separable Conv1d + 4-head attention net
+│   │   ├── generate_synthetic.py        # Multi-speaker Romanian TTS + phonetic confuser generator
+│   │   ├── dataset.py                   # Pitch, vocal-tract, room, and noise augmentations
+│   │   ├── train.py                     # Training loop with macro-F1 checkpointing
+│   │   └── export_and_verify.py         # Single-file FP32 ONNX export + parity fixture generator
 │   └── requirements.txt
-└── web/                             # React + TypeScript + Canvas 2D web app
-    ├── DESIGN.md                    # Color palette and typography notes
+└── web/                                 # React + TypeScript + Canvas 2D web app
+    ├── DESIGN.md                        # Color palette and typography notes
+    ├── vite.config.ts                   # Serves and copies single-threaded ORT WASM to /ort/*
+    ├── wrangler.jsonc                   # Cloudflare Workers Static Assets config for alf.cotlacot.ro
     ├── public/
-    │   ├── alf_rig_bundle.json      # Precomputed rig and walk cycle loaded by the browser
-    │   ├── collector.html           # Mobile 16 kHz WAV recorder for real voice training clips
-    │   ├── models/                  # alf_kws_ro.onnx (592 KB) + mel_filterbank.json
-    │   └── story/                   # Short clips and images for the /povestea article
+    │   ├── _headers                     # Cache-Control and security headers
+    │   ├── alf_rig_bundle.json          # Precomputed rig and walk cycle loaded by the browser
+    │   ├── collector.html               # Mobile 16 kHz WAV recorder for real voice training clips
+    │   ├── models/                      # alf_kws_ro.onnx (592 KB), mel_filterbank.json, demo clips
+    │   └── story/                       # Short clips and images for /story and /povestea
     ├── src/
+    │   ├── App.tsx                      # Main trail stage, touch luring, and mobile controls
+    │   ├── styles.css                   # Warm paper / terracotta / forest design tokens and layout
     │   ├── engine/
-    │   │   ├── alfEngine.ts         # Animation loop, touch luring, and 3-step visual guide
-    │   │   ├── nordicScenery.ts     # Scrolling Nordic trail, trees, birds, and butterflies
-    │   │   └── haptics.ts           # Tactile step and posture feedback for Android and iOS
-    │   ├── voice/                   # AudioWorklet (<30 ms ear reflex) + WASM KWS Web Worker
+    │   │   ├── alfEngine.ts             # Animation loop, touch luring, and 3-step visual guide
+    │   │   ├── nordicScenery.ts         # Scrolling Nordic trail, trees, birds, and butterflies
+    │   │   └── haptics.ts               # Tactile step and posture feedback for Android and iOS
+    │   ├── voice/
+    │   │   ├── AlfVoiceEngine.ts        # WebKit mic session, WakeLock, and live signal verification
+    │   │   ├── dsp/logMel.ts            # Zero-allocation TypeScript Log-Mel extractor
+    │   │   ├── worklet/alfAudioWorklet.ts # <30 ms voice-onset ear reflex + 16 kHz ring buffer
+    │   │   ├── worker/kwsWorker.ts      # 35 ms streaming ONNX Runtime Web WASM classifier
+    │   │   └── demo/VoiceLabPage.tsx    # Live spectrogram/probability harness (/voice-lab)
     │   └── story/
-    │       ├── StoryPage.tsx        # Making-of article (/story in EN, /povestea in RO)
-    │       └── StoryWidgets.tsx     # Interactive joint-bending and X-Ray skeleton demos
-    ├── tests/
-    │   └── parity.test.ts           # Verifies < 1e-4 logit parity between Python and browser WASM
-    └── wrangler.jsonc               # Cloudflare deployment config for alf.cotlacot.ro
+    │       ├── StoryPage.tsx            # Making-of article (/story in EN, /povestea in RO)
+    │       └── StoryWidgets.tsx         # Interactive joint-bending, X-Ray, and embedded voice stage
+    └── tests/
+        ├── fixtures/parity_fixture.json # Reference tensors exported from Python
+        └── parity.test.ts               # Verifies < 1e-4 logit parity between Python and browser WASM
 ```
 
 ## Running the web app locally
@@ -119,6 +139,19 @@ If you want to re-run body-point tracking on the included street clip (or try yo
 .venv/bin/python pipeline/infer_pose.py \
   --video pipeline/samples/alf_street_8s.mp4 \
   --output pipeline/poses/alf_IMG_3333_pose.json
+```
+
+## Retraining the Romanian voice model (optional)
+
+The pre-trained `592 KB` model (`web/public/models/alf_kws_ro.onnx`) is already included in the repository, while raw recorded voice clips stay local in gitignored `pipeline/kws/data/`. To record your own clips on a phone over HTTPS, run `./scripts/start_iphone_https.sh` and open `/collector.html`, then train and re-export:
+
+```bash
+# Optional: generate synthetic Romanian speaker variations (uses GEMINI_API_KEY from .env)
+.venv/bin/python -m pipeline.kws.generate_synthetic
+
+# Train checkpoint and export ONNX + browser parity fixtures
+.venv/bin/python -m pipeline.kws.train
+.venv/bin/python -m pipeline.kws.export_and_verify
 ```
 
 ## License
