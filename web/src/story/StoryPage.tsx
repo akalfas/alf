@@ -319,11 +319,15 @@ function RomanianArticle({
       <section className="story-section">
         <h2>7. Al doilea experiment (Beta): comenzi vocale în română</h2>
         <p>
-          După ghidajul cu degetul, am vrut să văd dacă poți lăsa telefonul pe masă și să vorbești
-          direct cu Alf: <em>„Pas”</em>, <em>„Stop”</em>, <em>„Șezi”</em>, <em>„Culcat”</em> și{" "}
-          <em>„Bravo”</em>. La prima vedere pare exagerat să antrenezi de la zero un model propriu
-          doar pentru cinci cuvinte, însă variantele gata făcute s-au lovit fiecare de câte un zid
-          pe mobil.
+          În viața reală, Alf a învățat comenzile la{" "}
+          <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
+            Academia Canină
+          </a>
+          , așa că după ghidajul cu degetul am vrut să văd dacă poți lăsa telefonul pe masă și să îi
+          vorbești tot pe românește: <em>„Pas”</em>, <em>„Stop”</em>, <em>„Șezi”</em>,{" "}
+          <em>„Culcat”</em> și <em>„Bravo”</em>. La prima vedere pare exagerat să antrenezi de la
+          zero un model propriu doar pentru cinci cuvinte, însă variantele gata făcute s-au lovit
+          fiecare de câte un zid pe mobil.
         </p>
         <p>
           Dictarea obișnuită din browser e construită pentru propoziții lungi: așteaptă aproape o
@@ -626,11 +630,15 @@ function EnglishArticle({
       <section className="story-section">
         <h2>7. Second experiment (Beta): voice commands in Romanian</h2>
         <p>
-          After finger luring, I wanted to see if you could set your phone down and talk straight to
-          Alf in Romanian: <em>"Pas"</em> (walk), <em>"Stop"</em>, <em>"Șezi"</em> (sit),{" "}
-          <em>"Culcat"</em> (lie down), and <em>"Bravo"</em>. Training a custom voice model from
-          scratch just to catch five words sounds over-the-top at first glance, yet every ready-made
-          shortcut hit a wall on mobile browsers.
+          In real life, Alf learned his manners in Romanian at{" "}
+          <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
+            Academia Canină
+          </a>
+          , so after finger luring I wanted to see if you could set your phone down and speak those
+          same words to him on the web: <em>"Pas"</em> (walk), <em>"Stop"</em>, <em>"Șezi"</em>{" "}
+          (sit), <em>"Culcat"</em> (lie down), and <em>"Bravo"</em>. Training a custom voice model
+          from scratch just to catch five words sounds over-the-top at first glance, yet every
+          ready-made shortcut hit a wall on mobile browsers.
         </p>
         <p>
           Built-in browser dictation is made for full sentences: it waits nearly a full second of

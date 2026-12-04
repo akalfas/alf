@@ -671,6 +671,14 @@ export function App() {
             }}
           />
         </div>
+
+        <p className="school-credit-note">
+          Alf a învățat comenzile în română la{" "}
+          <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
+            Academia Canină
+          </a>
+          .
+        </p>
       </section>
     </>
   );
@@ -825,7 +833,11 @@ export function App() {
                   <div className="centered-popup-text">
                     <strong>Comenzi vocale în română (Beta)</strong>
                     <span>
-                      Alf ascultă în română cuvintele: „Pas”, „Stop”, „Șezi”, „Culcat” și „Bravo”.
+                      Alf a făcut școala la{" "}
+                      <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
+                        Academia Canină
+                      </a>
+                      , așa că ascultă în română: „Pas”, „Stop”, „Șezi”, „Culcat” și „Bravo”.
                     </span>
                   </div>
                   <div className="centered-popup-actions">

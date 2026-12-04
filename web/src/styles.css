@@ -431,6 +431,22 @@ body {
   font-size: 0.8rem;
 }
 
+.centered-popup-text a,
+.school-credit-note a {
+  color: var(--accent-terracotta);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.school-credit-note {
+  margin: 0.25rem 0 0;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
 .centered-popup-actions {
   display: flex;
   flex-wrap: wrap;
