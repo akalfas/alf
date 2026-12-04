@@ -24,6 +24,14 @@ import {
   VoiceCommandEvent,
 } from "./voice/AlfVoiceEngine";
 
+const VOICE_WORDS_GUIDE: { id: "pas" | "stop" | "sezi" | "culcat" | "bravo"; label: string }[] = [
+  { id: "pas", label: "Pas" },
+  { id: "stop", label: "Stop" },
+  { id: "sezi", label: "Șezi" },
+  { id: "culcat", label: "Culcat" },
+  { id: "bravo", label: "Bravo" },
+];
+
 const COMMAND_BUTTONS: { id: CommandId; label: string; keyHint: string; fullWidth?: boolean }[] = [
   { id: "la_pas", label: "La pas", keyHint: "1" },
   { id: "stop", label: "Stop", keyHint: "2" },
@@ -84,6 +92,7 @@ export function App() {
   const engineRef = useRef<AlfInteractiveEngine | null>(null);
   const voiceEngineRef = useRef<AlfVoiceEngine | null>(null);
   const voiceToastTimerRef = useRef<number | null>(null);
+  const lastVoiceActivityMsRef = useRef<number>(0);
 
   const [view, setView] = useState<"stage" | "story" | "voice">(detectInitialView);
   const [storyLang, setStoryLang] = useState<StoryLang>(detectStoryLangFromLocation);
@@ -114,7 +123,9 @@ export function App() {
   const [portraitBannerDismissed, setPortraitBannerDismissed] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
-  const [voiceHeardLabel, setVoiceHeardLabel] = useState<string | null>(null);
+  const [voiceHeardCmd, setVoiceHeardCmd] = useState<
+    "pas" | "stop" | "sezi" | "culcat" | "bravo" | null
+  >(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [showBrowserBreakout, setShowBrowserBreakout] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -217,37 +228,33 @@ export function App() {
     }, 600);
 
     const unsubReflex = voice.onAttentionReflex(() => {
+      lastVoiceActivityMsRef.current = performance.now();
       engineRef.current?.triggerAttentionReflex(1.15);
     });
 
     const unsubCmd = voice.onCommand((ev: VoiceCommandEvent) => {
+      lastVoiceActivityMsRef.current = performance.now();
       const eng = engineRef.current;
       if (!eng) return;
       eng.dismissOnboarding();
 
-      let spokenDisplay = "";
       if (ev.command === "sezi") {
         eng.issueCommand("sezi", false, false, false);
-        spokenDisplay = "ȘEZI!";
       } else if (ev.command === "culcat") {
         eng.issueCommand("culcat", false, false, false);
-        spokenDisplay = "CULCAT!";
       } else if (ev.command === "pas") {
         eng.issueCommand("la_pas", false, false, false);
-        spokenDisplay = "LA PAS!";
       } else if (ev.command === "stop") {
         eng.issueCommand("stop", false, false, false);
-        spokenDisplay = "STOP!";
       } else if (ev.command === "bravo") {
         eng.giveTreat();
         eng.triggerAttentionReflex(1.0 + ev.prosody.enthusiasm * 0.8);
-        spokenDisplay = "BRAVO, ALF!";
       }
 
       setAutoTrainer(false);
-      setVoiceHeardLabel(spokenDisplay);
+      setVoiceHeardCmd(ev.command);
       if (voiceToastTimerRef.current) window.clearTimeout(voiceToastTimerRef.current);
-      voiceToastTimerRef.current = window.setTimeout(() => setVoiceHeardLabel(null), 1350);
+      voiceToastTimerRef.current = window.setTimeout(() => setVoiceHeardCmd(null), 1350);
     });
 
     const unsubErr = voice.onError((msg) => {
@@ -283,7 +290,7 @@ export function App() {
       eng?.setVoiceCaptureContext(false, null);
       await voice.stop();
       setVoiceActive(false);
-      setVoiceHeardLabel(null);
+      setVoiceHeardCmd(null);
       return;
     }
 
@@ -299,6 +306,7 @@ export function App() {
     eng?.setVoiceCaptureContext(true, null);
     try {
       await voice.start();
+      lastVoiceActivityMsRef.current = performance.now();
       eng?.setVoiceCaptureContext(true, voice.audioContext);
       eng?.dismissOnboarding();
       eng?.triggerAttentionReflex(1.0);
@@ -315,6 +323,23 @@ export function App() {
       setVoiceLoading(false);
     }
   }, []);
+  // Auto-stop open microphone after 90 seconds of silence so battery & iOS WakeLock are respected
+  useEffect(() => {
+    if (!voiceActive) return;
+    const timer = window.setInterval(() => {
+      if (performance.now() - lastVoiceActivityMsRef.current >= 90_000) {
+        const voice = voiceEngineRef.current;
+        if (voice?.isRunning) {
+          engineRef.current?.setVoiceCaptureContext(false, null);
+          void voice.stop();
+          setVoiceActive(false);
+          setVoiceHeardCmd(null);
+        }
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [voiceActive]);
+
   const sendCommand = useCallback((cmd: CommandId) => {
     const eng = engineRef.current;
     if (!eng) return;
@@ -541,6 +566,19 @@ export function App() {
         <div className="toggles-stack">
           <button
             type="button"
+            data-voice-trigger="true"
+            className={`toggle-chip${voiceActive ? " is-on-tactile" : ""}`}
+            onClick={() => {
+              setMobileSheetOpen(false);
+              void handleToggleVoice();
+            }}
+          >
+            <span>Voce în română (Beta): Pas · Stop · Șezi · Culcat · Bravo</span>
+            <span>{voiceActive ? "ASCULT" : "OPRIT"}</span>
+          </button>
+
+          <button
+            type="button"
             className={`toggle-chip${tactileOn ? " is-on-tactile" : ""}`}
             onClick={handleToggleTactile}
           >
@@ -755,9 +793,24 @@ export function App() {
                 <span className="mic-beta-tag">BETA</span>
               </button>
 
-              {voiceHeardLabel && (
-                <div className="stage-voice-toast" role="status">
-                  {voiceHeardLabel}
+              {voiceActive && (
+                <div
+                  className="voice-words-pill"
+                  role="status"
+                  aria-label="Comenzi vocale disponibile în română"
+                >
+                  <span className="voice-live-dot" aria-hidden="true" />
+                  <span className="voice-words-prefix">În română:</span>
+                  <div className="voice-words-list">
+                    {VOICE_WORDS_GUIDE.map((w) => (
+                      <span
+                        key={w.id}
+                        className={`voice-word-chip${voiceHeardCmd === w.id ? " is-heard" : ""}`}
+                      >
+                        {w.label}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -770,9 +823,9 @@ export function App() {
               {voiceReadyPrompt && !voiceActive && !showBrowserBreakout && (
                 <div className="centered-stage-popup" role="dialog" aria-label="Pornește vocea">
                   <div className="centered-popup-text">
-                    <strong>Comenzi vocale (Beta)</strong>
+                    <strong>Comenzi vocale în română (Beta)</strong>
                     <span>
-                      Apasă mai jos și spune-i lui Alf: „Pas”, „Stop”, „Șezi”, „Culcat” sau „Bravo”.
+                      Alf ascultă în română cuvintele: „Pas”, „Stop”, „Șezi”, „Culcat” și „Bravo”.
                     </span>
                   </div>
                   <div className="centered-popup-actions">
