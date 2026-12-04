@@ -76,6 +76,29 @@ const ZERO_PROBS: Record<KwsClassName, number> = {
   noise: 1,
 };
 
+function formatFriendlyMicError(err: unknown): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  const isInAppWebView =
+    /WhatsApp|LinkedInApp|Instagram|FBAN|FBAV|Line\/|MicroMessenger|TikTok/i.test(ua) ||
+    (/iPhone|iPad|iPod/i.test(ua) && !/Safari/i.test(ua));
+
+  const name = err instanceof DOMException ? err.name : (err as { name?: string })?.name ?? "";
+  const msg = err instanceof Error ? err.message : String(err);
+
+  if (name === "NotAllowedError" || name === "SecurityError" || /not allowed by the user agent/i.test(msg)) {
+    if (isInAppWebView) {
+      return "Browserul intern din aplicație (WhatsApp / LinkedIn) blochează microfonul pe iPhone. Deschide linkul direct în Safari (apasă ⋯ sau Share sus → Open in Safari).";
+    }
+    return "Accesul la microfon a fost oprit în această fereastră. Dacă ai deschis linkul din WhatsApp/LinkedIn, deschide-l direct în Safari (sau permite Microfonul din setările paginii).";
+  }
+
+  if (name === "NotFoundError") {
+    return "Nu am găsit niciun microfon disponibil pe acest dispozitiv.";
+  }
+
+  return msg;
+}
+
 export class AlfVoiceEngine {
   private worker: Worker | null = null;
   private workerReadyPromise: Promise<number> | null = null;
@@ -305,7 +328,7 @@ export class AlfVoiceEngine {
       this.emitTelemetry();
     } catch (err) {
       await this.stop();
-      throw err;
+      throw new Error(formatFriendlyMicError(err));
     }
   }
 
