@@ -694,7 +694,8 @@ body {
   color: var(--ink-secondary);
 }
 
-.story-byline a {
+.story-byline a,
+.story-section a:not(.story-cta-btn) {
   color: var(--accent-terracotta);
   text-decoration: underline;
   text-underline-offset: 2px;

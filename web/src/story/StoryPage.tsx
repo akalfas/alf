@@ -35,7 +35,10 @@ export function StoryPage({
             <a href="https://cotlacot.ro" target="_blank" rel="noreferrer">
               Cot la Cot
             </a>
-            ) · cu Alf în rolul principal
+            ) · cu Alf în rolul principal ·{" "}
+            <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
+              Codul pe GitHub
+            </a>
           </p>
           <p className="story-lede">
             Eu sunt Andrei, lucrez la Cot la Cot, iar Alf este câinele meu: un Norwegian Elkhound
@@ -257,7 +260,12 @@ export function StoryPage({
           </p>
           <p>
             Ghidajul cu degetul a fost primul nostru experiment de interacțiune fără butoane pe
-            mobil; următorul pe listă este să îl lăsăm pe Alf să răspundă direct la voce.
+            mobil; următorul pe listă este să îl lăsăm pe Alf să răspundă direct la voce. Dacă vrei
+            să arunci un ochi și peste codul și calculele din spate, tot proiectul este public pe{" "}
+            <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
+              GitHub (akalfas/alf)
+            </a>
+            .
           </p>
 
           <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} />
