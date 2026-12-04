@@ -231,10 +231,17 @@ def run_training(args: argparse.Namespace) -> None:
                 "or pass `--smoke-test` for Phase 1."
             )
 
-        # Strict featurization ordering: split real data into train/val BEFORE expanding chunks or augmenting
-        real_train_raw, val_records_raw = split_real_train_val(real_records, val_fraction=0.22, seed=args.seed)
-        real_train = expand_long_noise_records(real_train_raw)
-        val_records = expand_long_noise_records(val_records_raw)
+        if args.full_real_fit:
+            # Final production fit: include 100% of real recordings in training while still
+            # tracking metrics on the canonical validation subset
+            _, val_records_raw = split_real_train_val(real_records, val_fraction=0.22, seed=args.seed)
+            real_train = expand_long_noise_records(real_records)
+            val_records = expand_long_noise_records(val_records_raw)
+        else:
+            # Strict featurization ordering: split real data into train/val BEFORE expanding chunks or augmenting
+            real_train_raw, val_records_raw = split_real_train_val(real_records, val_fraction=0.22, seed=args.seed)
+            real_train = expand_long_noise_records(real_train_raw)
+            val_records = expand_long_noise_records(val_records_raw)
         train_records: list[AudioClipRecord] = real_train + synth_records
         epochs = args.epochs or 40
         print(f"[Alf KWS] Split -> Train: {len(train_records)} ({len(real_train)} real + {len(synth_records)} synth) | Val (100% real): {len(val_records)}")
@@ -246,7 +253,9 @@ def run_training(args: argparse.Namespace) -> None:
     val_ds = RightAlignedKWSDataset(val_records, noise_pool=noise_pool_val, is_train=False, seed=args.seed + 99)
 
     sampler = build_weighted_sampler(train_records)
-    train_loader = DataLoader(train_ds, batch_size=args.batch_size, sampler=sampler, num_workers=0)
+    train_loader = DataLoader(
+        train_ds, batch_size=args.batch_size, sampler=sampler, num_workers=0, drop_last=len(train_ds) > args.batch_size
+    )
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, num_workers=0)
 
     model = RomanianKWSNet(width=args.width, dropout=0.15).to(device)
@@ -255,8 +264,8 @@ def run_training(args: argparse.Namespace) -> None:
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=args.lr * 0.05)
-    class_weights = torch.tensor([1.0, 1.0, 1.0, 1.0, 1.45, 1.0], dtype=torch.float32, device=device)
-    criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.03)
+    class_weights = torch.tensor([1.0, 1.05, 1.0, 1.0, 1.12, 1.0], dtype=torch.float32, device=device)
+    criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.02)
 
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     best_ckpt = CHECKPOINTS_DIR / ("smoke_best.pt" if args.smoke_test else "alf_kws_best.pt")
@@ -281,7 +290,7 @@ def run_training(args: argparse.Namespace) -> None:
 
         scheduler.step()
         val_metrics = evaluate_validation(model, val_loader, device)
-        score = val_metrics["macro_f1"] - 0.60 * val_metrics["false_trigger_rate_on_negatives"]
+        score = val_metrics["macro_f1"] - 0.35 * val_metrics["false_trigger_rate_on_negatives"]
 
         if score >= best_score:
             best_score = score
@@ -333,6 +342,7 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=2.5e-3, help="Peak AdamW learning rate")
     parser.add_argument("--device", type=str, default="auto", help="auto | mps | cuda | cpu")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
+    parser.add_argument("--full-real-fit", action="store_true", help="Include 100% of real clips in final deployment fit")
     args = parser.parse_args()
     run_training(args)
 

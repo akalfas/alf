@@ -209,12 +209,21 @@ def _synthesize_ambient_bed(rng: np.random.Generator, length: int = WINDOW_SAMPL
     return (bed / rms) * float(rng.uniform(0.004, 0.045))
 
 
-def _time_stretch_linear(x: np.ndarray, rate: float) -> np.ndarray:
-    """Fast linear-interpolated time stretch (`rate > 1` speeds up / shortens)."""
-    if abs(rate - 1.0) < 1e-3 or x.size < 16:
+def _warp_intonation_and_tempo(x: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Time-varying resample warp that varies speaking speed (0.75x-1.35x) AND bends pitch/vowel contour.
+
+    Simulates both crisp clipped commands and drawn-out / rising / falling intonations
+    without introducing phase-vocoder metallic artifacts on short plosives/sibilants.
+    """
+    if x.size < 32:
         return x
-    new_len = max(16, int(round(x.size / rate)))
-    grid = np.linspace(0.0, float(x.size - 1), new_len, dtype=np.float32)
+    base_rate = float(rng.uniform(0.76, 1.34))
+    contour_tilt = float(rng.uniform(-0.28, 0.28))  # <0 elongates/lowers coda; >0 rises/clips coda
+    new_len = max(32, int(round(x.size / base_rate)))
+    u = np.linspace(0.0, 1.0, new_len, dtype=np.float64)
+    # Smooth quadratic cumulative phase warp mapping u in [0, 1] -> [0, 1] monotonically
+    warped_u = np.clip(u + contour_tilt * u * (1.0 - u), 0.0, 1.0)
+    grid = (warped_u * float(x.size - 1)).astype(np.float32)
     return np.interp(grid, np.arange(x.size, dtype=np.float32), x).astype(np.float32)
 
 
@@ -265,6 +274,35 @@ class RightAlignedKWSDataset(Dataset):
             return tiled[:WINDOW_SAMPLES].copy()
         return _synthesize_ambient_bed(rng, WINDOW_SAMPLES)
 
+    def _apply_mel_prosody_invariance(self, log_mel: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        """F0 pitch-band invariance + Lombard spectral tilt WITHOUT distorting F1/F2 vowel formants."""
+        n_mels, _ = log_mel.shape
+        out = log_mel.copy()
+
+        # 1. Perturb fundamental pitch band (bins 0..8, ~60-480 Hz) so low calm F0 vs high
+        # excited F0 cannot dominate classification while F1/F2 formants (bins 9..39) stay crisp!
+        if rng.random() < 0.80:
+            f0_gain = float(rng.uniform(-0.95, 0.95))
+            f0_shift = int(rng.integers(-2, 3))
+            low_band = out[:9, :].copy()
+            if f0_shift > 0:
+                out[f0_shift:9, :] = low_band[: 9 - f0_shift, :]
+            elif f0_shift < 0:
+                out[: 9 + f0_shift, :] = low_band[-f0_shift:9, :]
+            taper = np.linspace(1.0, 0.0, 9, dtype=np.float32)[:, np.newaxis]
+            out[:9, :] += f0_gain * taper
+
+        # 2. Random spectral tilt (soft/casual low-effort voice vs bright/loud projected voice)
+        if rng.random() < 0.80:
+            tilt_amp = float(rng.uniform(-0.75, 0.75))
+            ramp = np.linspace(-tilt_amp, tilt_amp, n_mels, dtype=np.float32)[:, np.newaxis]
+            out = out + ramp
+
+        # Re-apply floored instance normalization so scale matches browser inference
+        mean = float(np.mean(out, dtype=np.float64))
+        std = max(float(np.sqrt(np.mean((out.astype(np.float64) - mean) ** 2))), 0.8)
+        return ((out - np.float32(mean)) / np.float32(std)).astype(np.float32)
+
     def _apply_spec_augment(self, log_mel: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         out = log_mel.copy()
         fill_val = float(np.mean(out))
@@ -296,8 +334,8 @@ class RightAlignedKWSDataset(Dataset):
                 window = self._sample_noise_bed(rng)
         else:
             word = rec.waveform.copy()
-            if self.is_train and rng.random() < 0.5:
-                word = _time_stretch_linear(word, float(rng.uniform(0.90, 1.15)))
+            if self.is_train and rng.random() < 0.82:
+                word = _warp_intonation_and_tempo(word, rng)
 
             tail_ms = float(rng.uniform(TAIL_MARGIN_MIN_MS, TAIL_MARGIN_MAX_MS)) if self.is_train else 45.0
             tail_samples = int(round((tail_ms / 1000.0) * SAMPLE_RATE))
@@ -343,8 +381,10 @@ class RightAlignedKWSDataset(Dataset):
         window = np.clip(window, -1.0, 1.0).astype(np.float32)
         log_mel = extract_log_mel_np(window)
 
-        if self.is_train and rng.random() < 0.65:
-            log_mel = self._apply_spec_augment(log_mel, rng)
+        if self.is_train:
+            log_mel = self._apply_mel_prosody_invariance(log_mel, rng)
+            if rng.random() < 0.60:
+                log_mel = self._apply_spec_augment(log_mel, rng)
 
         return torch.from_numpy(log_mel), torch.tensor(rec.class_idx, dtype=torch.long)
 

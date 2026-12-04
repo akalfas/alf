@@ -106,11 +106,11 @@ export class AlfVoiceEngine {
 
   constructor(options: AlfVoiceEngineOptions = {}) {
     this.options = {
-      modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-final",
-      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-final",
+      modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-prosody",
+      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-prosody",
       wasmPaths: options.wasmPaths ?? "/ort/",
-      commandThreshold: options.commandThreshold ?? 0.80,
-      unknownMaxProb: options.unknownMaxProb ?? 0.32,
+      commandThreshold: options.commandThreshold ?? 0.84,
+      unknownMaxProb: options.unknownMaxProb ?? 0.30,
       cooldownMs: options.cooldownMs ?? 650,
     };
 

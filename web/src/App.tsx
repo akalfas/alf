@@ -196,7 +196,7 @@ export function App() {
   // Pre-warm the KWS WASM Worker in the background on the main stage so tapping Mic is instant
   useEffect(() => {
     if (view !== "stage") return;
-    const voice = new AlfVoiceEngine({ commandThreshold: 0.80 });
+    const voice = new AlfVoiceEngine({ commandThreshold: 0.84 });
     voiceEngineRef.current = voice;
 
     // Defer WASM preload slightly so initial Alf rig render stays instant

@@ -1,11 +1,11 @@
 {
   "sample_rate": 16000,
-  "window_samples": 12000,
+  "window_samples": 16000,
   "n_fft": 512,
   "n_freq_bins": 257,
   "win_length": 400,
   "hop_length": 160,
-  "num_frames": 73,
+  "num_frames": 98,
   "n_mels": 40,
   "f_min": 60.0,
   "f_max": 7600.0,

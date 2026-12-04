@@ -87,8 +87,8 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
     this.hpPrevY = 0.0;
     this.lpPrevY = 0.0;
 
-    // 750 ms circular ring buffer @ 16 kHz (12,000 samples)
-    this.ringLen = 12000;
+    // 1000 ms circular ring buffer @ 16 kHz (16,000 samples)
+    this.ringLen = 16000;
     this.ring = new Float32Array(this.ringLen);
     this.ringWrite = 0;
     this.total16kSamples = 0;

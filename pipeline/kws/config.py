@@ -126,22 +126,22 @@ GENERAL_UNKNOWN_WORDS: list[str] = [
 
 # Exact DSP constants (must match web/src/voice/dsp/logMel.ts bit-for-bit)
 SAMPLE_RATE: int = 16000
-WINDOW_MS: int = 750
-WINDOW_SAMPLES: int = 12000  # 750 ms @ 16 kHz
+WINDOW_MS: int = 1000
+WINDOW_SAMPLES: int = 16000  # 1000 ms @ 16 kHz (fits drawn-out ~950 ms commands without clipping onset!)
 N_FFT: int = 512
 N_FREQ_BINS: int = N_FFT // 2 + 1  # 257
 WIN_LENGTH: int = 400  # 25 ms @ 16 kHz
 HOP_LENGTH: int = 160  # 10 ms @ 16 kHz
-NUM_FRAMES: int = 1 + (WINDOW_SAMPLES - WIN_LENGTH) // HOP_LENGTH  # 73 causal frames
+NUM_FRAMES: int = 1 + (WINDOW_SAMPLES - WIN_LENGTH) // HOP_LENGTH  # 98 causal frames
 N_MELS: int = 40
 F_MIN: float = 60.0
 F_MAX: float = 7600.0
 MEL_EPS: float = 1e-10
 NORM_STD_FLOOR: float = 0.8
 
-# Right-aligned windowing parameters
-TAIL_MARGIN_MIN_MS: float = 20.0
-TAIL_MARGIN_MAX_MS: float = 85.0
+# Right-aligned windowing parameters (wide 15-165 ms plateau = 4+ streaming frames)
+TAIL_MARGIN_MIN_MS: float = 15.0
+TAIL_MARGIN_MAX_MS: float = 165.0
 TRIM_TOP_DB: float = 28.0
 TRIM_COLLAR_MS: float = 25.0
 

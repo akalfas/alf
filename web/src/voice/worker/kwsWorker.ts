@@ -90,12 +90,13 @@ let extractor: LogMelExtractor | null = null;
 let melScratch: Float32Array | null = null;
 let melTensor: ort.Tensor | null = null;
 
-let commandThreshold = 0.80;
-let unknownMaxProb = 0.32;
+let commandThreshold = 0.84;
+let unknownMaxProb = 0.30;
 let cooldownMs = 650;
 
-const prevProbs = new Float32Array(6);
-let hasPrevFrame = false;
+const prevProbs1 = new Float32Array(6);
+const prevProbs2 = new Float32Array(6);
+let histFrames = 0;
 const lastCommandFiredAt = new Float64Array(4);
 let busy = false;
 
@@ -189,15 +190,24 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
 
     if (msg.bypassSmoothing) {
       smoothedProbs.set(currProbs);
-    } else if (!hasPrevFrame) {
-      prevProbs.set(currProbs);
+    } else if (histFrames === 0) {
+      prevProbs1.set(currProbs);
       smoothedProbs.set(currProbs);
-      hasPrevFrame = true;
-    } else {
-      // Continuous 2-frame moving average across every 35 ms stride
+      histFrames = 1;
+    } else if (histFrames === 1) {
       for (let i = 0; i < 6; i++) {
-        smoothedProbs[i] = 0.5 * (prevProbs[i] + currProbs[i]);
-        prevProbs[i] = currProbs[i];
+        smoothedProbs[i] = 0.5 * (prevProbs1[i] + currProbs[i]);
+      }
+      prevProbs2.set(prevProbs1);
+      prevProbs1.set(currProbs);
+      histFrames = 2;
+    } else {
+      // 3-frame moving average (105 ms across 15-165 ms plateau) prevents mid-word partial triggers
+      const inv3 = 1.0 / 3.0;
+      for (let i = 0; i < 6; i++) {
+        smoothedProbs[i] = (prevProbs2[i] + prevProbs1[i] + currProbs[i]) * inv3;
+        prevProbs2[i] = prevProbs1[i];
+        prevProbs1[i] = currProbs[i];
       }
     }
 
@@ -239,7 +249,7 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
       if (
         bestProb >= commandThreshold &&
         smoothedProbs[4] < unknownMaxProb &&
-        smoothedProbs[5] < 0.35 &&
+        smoothedProbs[5] < 0.30 &&
         now - lastCommandFiredAt[bestIdx] >= cooldownMs
       ) {
         lastCommandFiredAt[bestIdx] = now;

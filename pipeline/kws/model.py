@@ -81,8 +81,8 @@ class TemporalAttentionPooling(nn.Module):
         self.num_heads = num_heads
         self.attn_proj = nn.Conv1d(channels, num_heads, kernel_size=1)
         self.out_proj = nn.Sequential(
-            nn.Linear(channels * num_heads, channels, bias=False),
-            nn.BatchNorm1d(channels),
+            nn.Linear(channels * num_heads, channels),
+            nn.LayerNorm(channels),
             nn.SiLU(),
         )
 
