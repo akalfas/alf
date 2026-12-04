@@ -16,6 +16,7 @@ import {
 } from "./engine/alfEngine";
 import { StoryPage } from "./story/StoryPage";
 import { StoryLang } from "./story/StoryWidgets";
+import { AlfVoiceEngine, VoiceCommandEvent } from "./voice/AlfVoiceEngine";
 
 const COMMAND_BUTTONS: { id: CommandId; label: string; keyHint: string; fullWidth?: boolean }[] = [
   { id: "la_pas", label: "La pas", keyHint: "1" },
@@ -75,6 +76,8 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameBoxRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AlfInteractiveEngine | null>(null);
+  const voiceEngineRef = useRef<AlfVoiceEngine | null>(null);
+  const voiceToastTimerRef = useRef<number | null>(null);
 
   const [view, setView] = useState<"stage" | "story" | "voice">(detectInitialView);
   const [storyLang, setStoryLang] = useState<StoryLang>(detectStoryLangFromLocation);
@@ -103,6 +106,10 @@ export function App() {
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [isMobilePortrait, setIsMobilePortrait] = useState(false);
   const [portraitBannerDismissed, setPortraitBannerDismissed] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceHeardLabel, setVoiceHeardLabel] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   // Automatically detect mobile portrait orientation to recommend rotating to landscape
   useEffect(() => {
@@ -186,6 +193,93 @@ export function App() {
     };
   }, []);
 
+  // Pre-warm the KWS WASM Worker in the background on the main stage so tapping Mic is instant
+  useEffect(() => {
+    if (view !== "stage") return;
+    const voice = new AlfVoiceEngine({ commandThreshold: 0.80 });
+    voiceEngineRef.current = voice;
+
+    // Defer WASM preload slightly so initial Alf rig render stays instant
+    const warmupTimer = window.setTimeout(() => {
+      void voice.ensureWorkerInitialized().catch(() => {});
+    }, 600);
+
+    const unsubReflex = voice.onAttentionReflex(() => {
+      engineRef.current?.triggerAttentionReflex(1.15);
+    });
+
+    const unsubCmd = voice.onCommand((ev: VoiceCommandEvent) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      eng.dismissOnboarding();
+
+      let spokenDisplay = "";
+      if (ev.command === "sezi") {
+        eng.issueCommand("sezi", false, false, false);
+        spokenDisplay = "ȘEZI!";
+      } else if (ev.command === "culcat") {
+        eng.issueCommand("culcat", false, false, false);
+        spokenDisplay = "CULCAT!";
+      } else if (ev.command === "pas") {
+        eng.issueCommand("la_pas", false, false, false);
+        spokenDisplay = "LA PAS!";
+      } else if (ev.command === "bravo") {
+        eng.giveTreat();
+        eng.triggerAttentionReflex(1.0 + ev.prosody.enthusiasm * 0.8);
+        spokenDisplay = "BRAVO, ALF!";
+      }
+
+      setAutoTrainer(false);
+      setVoiceHeardLabel(spokenDisplay);
+      if (voiceToastTimerRef.current) window.clearTimeout(voiceToastTimerRef.current);
+      voiceToastTimerRef.current = window.setTimeout(() => setVoiceHeardLabel(null), 1350);
+    });
+
+    const unsubErr = voice.onError((msg) => {
+      setVoiceError(msg);
+    });
+
+    return () => {
+      window.clearTimeout(warmupTimer);
+      unsubReflex();
+      unsubCmd();
+      unsubErr();
+      if (voiceToastTimerRef.current) window.clearTimeout(voiceToastTimerRef.current);
+      engineRef.current?.setVoiceCaptureContext(false, null);
+      voice.dispose();
+      voiceEngineRef.current = null;
+      setVoiceActive(false);
+    };
+  }, [view]);
+
+  const handleToggleVoice = useCallback(async () => {
+    const voice = voiceEngineRef.current;
+    const eng = engineRef.current;
+    if (!voice) return;
+    setVoiceError(null);
+
+    if (voice.isRunning) {
+      eng?.setVoiceCaptureContext(false, null);
+      await voice.stop();
+      setVoiceActive(false);
+      setVoiceHeardLabel(null);
+      return;
+    }
+
+    setVoiceLoading(true);
+    try {
+      await voice.start();
+      eng?.setVoiceCaptureContext(true, voice.audioContext);
+      eng?.dismissOnboarding();
+      eng?.triggerAttentionReflex(1.0);
+      setVoiceActive(true);
+    } catch (err) {
+      setVoiceActive(false);
+      setVoiceError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setVoiceLoading(false);
+    }
+  }, []);
   const sendCommand = useCallback((cmd: CommandId) => {
     const eng = engineRef.current;
     if (!eng) return;
@@ -531,6 +625,15 @@ export function App() {
 
           <button
             type="button"
+            className={`top-pill-btn${voiceActive ? " is-active-pill" : ""}`}
+            onClick={() => void handleToggleVoice()}
+            title="Pornește/oprește comenzile vocale hands-free (Șezi, Culcat, Pas, Bravo)"
+          >
+            {voiceLoading ? "Voce…" : voiceActive ? "● Voce ON" : "Comenzi vocale"}
+          </button>
+
+          <button
+            type="button"
             className={`top-pill-btn${tactileOn ? " is-active-pill" : ""}`}
             onClick={handleToggleTactile}
             title="Activează/oprește vibrațiile haptice și sunetul tactil"
@@ -580,6 +683,45 @@ export function App() {
 
               <button
                 type="button"
+                className={`minimal-mic-btn${voiceActive ? " is-listening" : ""}`}
+                onClick={() => void handleToggleVoice()}
+                aria-label={voiceActive ? "Oprește microfonul" : "Pornește comenzile vocale"}
+                aria-pressed={voiceActive}
+                title={voiceActive ? "Microfon activ — spune Șezi, Culcat, Pas, Bravo" : "Pornește comenzile vocale"}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0" />
+                  <line x1="12" y1="17" x2="12" y2="21" />
+                  <line x1="8" y1="21" x2="16" y2="21" />
+                </svg>
+                {voiceActive && <span className="minimal-mic-label">Ascult</span>}
+              </button>
+
+              {voiceHeardLabel && (
+                <div className="stage-voice-toast" role="status">
+                  {voiceHeardLabel}
+                </div>
+              )}
+
+              {voiceError && (
+                <div className="stage-voice-error" role="alert">
+                  {voiceError}
+                </div>
+              )}
+
+              <button
+                type="button"
                 className="minimal-menu-btn"
                 onClick={() => setMobileSheetOpen(true)}
                 aria-label="Deschide reglaje și comenzi"
@@ -602,7 +744,7 @@ export function App() {
                 </svg>
               </button>
 
-              {isMobilePortrait && !portraitBannerDismissed && (
+              {isMobilePortrait && !portraitBannerDismissed && !voiceActive && (
                 <div className="landscape-advisor" role="status">
                   <svg
                     className="rotate-phone-icon"

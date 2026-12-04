@@ -93,14 +93,13 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
     this.ringWrite = 0;
     this.total16kSamples = 0;
     this.samplesSinceEmit = 0;
-    this.strideActive = 560;     // 35 ms stride during speech + 400 ms hangover
-    this.strideIdle = 4800;      // 300 ms heartbeat in quiet idle
+    this.strideSamples = 560;    // Continuous 35 ms stride @ 16 kHz (distance-invariant KWS!)
     this.hangoverSamples = 6400; // 400 ms hangover @ 16 kHz
     this.hangoverRemaining = 0;
 
-    // Adaptive VAD & Stage 1 reflex state
-    this.noiseFloor = 0.004;
-    this.absFloor = 0.014;
+    // Adaptive VAD & Stage 1 (<40 ms) reflex state (tuned for raw 50cm-1.5m hands-free mic)
+    this.noiseFloor = 0.0025;
+    this.absFloor = 0.0045;
     this.inSpeech = false;
     this.aboveCount = 0;
     this.belowCount = 0;
@@ -216,8 +215,8 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
     const estZcrHz = (zeroCrossings * this.hwRate) / (2.0 * n);
     const nowMs = (currentTime || 0) * 1000.0;
 
-    const triggerThresh = Math.max(this.absFloor, this.noiseFloor * 3.5);
-    const sustainThresh = Math.max(this.absFloor * 0.72, this.noiseFloor * 2.4);
+    const triggerThresh = Math.max(this.absFloor, this.noiseFloor * 2.7);
+    const sustainThresh = Math.max(this.absFloor * 0.68, this.noiseFloor * 1.9);
 
     if (!this.inSpeech) {
       // Update noise floor smoothly when quiet
@@ -227,7 +226,7 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
         this.noiseFloor = this.noiseFloor * 0.998 + rms * 0.002;
       }
 
-      if (rms >= triggerThresh && vocalRatio >= 0.28) {
+      if (rms >= triggerThresh && vocalRatio >= 0.20) {
         this.aboveCount++;
         if (this.aboveCount >= 2) {
           this.inSpeech = true;
@@ -292,9 +291,9 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
     }
 
     const isActiveWindow = this.inSpeech || this.hangoverRemaining > 0;
-    const neededStride = isActiveWindow ? this.strideActive : this.strideIdle;
 
-    if (this.total16kSamples >= 1600 && this.samplesSinceEmit >= neededStride) {
+    // Stream every 35 ms continuously so hands-free speech at 50cm-1.5m is never gated out!
+    if (this.total16kSamples >= 2400 && this.samplesSinceEmit >= this.strideSamples) {
       this.samplesSinceEmit = 0;
       const snap = this.snapshotRingBuffer();
       this.port.postMessage(

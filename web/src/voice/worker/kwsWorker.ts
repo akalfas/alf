@@ -90,8 +90,8 @@ let extractor: LogMelExtractor | null = null;
 let melScratch: Float32Array | null = null;
 let melTensor: ort.Tensor | null = null;
 
-let commandThreshold = 0.85;
-let unknownMaxProb = 0.30;
+let commandThreshold = 0.80;
+let unknownMaxProb = 0.32;
 let cooldownMs = 650;
 
 const prevProbs = new Float32Array(6);
@@ -189,15 +189,12 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
 
     if (msg.bypassSmoothing) {
       smoothedProbs.set(currProbs);
-    } else if (!msg.isActiveSpeech) {
-      hasPrevFrame = false;
-      smoothedProbs.set(currProbs);
     } else if (!hasPrevFrame) {
       prevProbs.set(currProbs);
       smoothedProbs.set(currProbs);
       hasPrevFrame = true;
     } else {
-      // 2-frame moving average across consecutive 35 ms windows
+      // Continuous 2-frame moving average across every 35 ms stride
       for (let i = 0; i < 6; i++) {
         smoothedProbs[i] = 0.5 * (prevProbs[i] + currProbs[i]);
         prevProbs[i] = currProbs[i];
@@ -220,8 +217,15 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
     };
     self.postMessage(frameMsg);
 
-    // Check command detection on classes 0..3 when speech/hangover is active
-    if (msg.isActiveSpeech || msg.bypassSmoothing) {
+    // Check peak energy in the rightmost 300 ms (4,800 samples) only to skip pure digital zeros;
+    // never gate on close-mic VAD so hands-free speech from 1-2 meters works seamlessly!
+    let tailPeak = 0;
+    for (let i = msg.samples.length - 4800; i < msg.samples.length; i++) {
+      const a = Math.abs(msg.samples[i]);
+      if (a > tailPeak) tailPeak = a;
+    }
+
+    if (tailPeak >= 0.0018 || msg.bypassSmoothing) {
       let bestIdx = 0;
       let bestProb = smoothedProbs[0];
       for (let c = 1; c < 4; c++) {
@@ -235,6 +239,7 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
       if (
         bestProb >= commandThreshold &&
         smoothedProbs[4] < unknownMaxProb &&
+        smoothedProbs[5] < 0.35 &&
         now - lastCommandFiredAt[bestIdx] >= cooldownMs
       ) {
         lastCommandFiredAt[bestIdx] = now;

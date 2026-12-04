@@ -82,6 +82,7 @@ export class AlfVoiceEngine {
   private audioCtx: AudioContext | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private workletNode: AudioWorkletNode | null = null;
+  private keepAliveGain: GainNode | null = null;
   private workletBlobUrl: string | null = null;
   private wakeLock: WakeLockSentinel | null = null;
 
@@ -108,8 +109,8 @@ export class AlfVoiceEngine {
       modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-final",
       filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-final",
       wasmPaths: options.wasmPaths ?? "/ort/",
-      commandThreshold: options.commandThreshold ?? 0.85,
-      unknownMaxProb: options.unknownMaxProb ?? 0.30,
+      commandThreshold: options.commandThreshold ?? 0.80,
+      unknownMaxProb: options.unknownMaxProb ?? 0.32,
       cooldownMs: options.cooldownMs ?? 650,
     };
 
@@ -226,7 +227,17 @@ export class AlfVoiceEngine {
       );
     }
 
-    // Configure iOS 17+ audioSession for simultaneous low-latency capture + WebAudio feedback
+    // 1. Trigger getUserMedia synchronously on the very first turn of the user gesture!
+    const streamPromise = navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+      },
+    });
+
+    // 2. Configure iOS 17+ audioSession for simultaneous low-latency capture + WebAudio feedback
     const navAny = navigator as unknown as { audioSession?: { type: string } };
     if (navAny.audioSession) {
       try {
@@ -236,7 +247,7 @@ export class AlfVoiceEngine {
       }
     }
 
-    // Create and resume the unified AudioContext right inside the user gesture turn
+    // 3. Create and resume the unified AudioContext right inside the user gesture turn
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -246,14 +257,7 @@ export class AlfVoiceEngine {
 
     try {
       const [stream] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false,
-            channelCount: 1,
-          },
-        }),
+        streamPromise,
         resumePromise,
         this.ensureWorkerInitialized(),
       ]);
@@ -267,19 +271,28 @@ export class AlfVoiceEngine {
       await ctx.audioWorklet.addModule(this.workletBlobUrl);
 
       const source = ctx.createMediaStreamSource(stream);
+      // Keep numberOfOutputs: 1 routed through a 0-gain sink to ctx.destination so WebKit
+      // never culls or suspends the AudioWorklet graph during hands-free idle!
       const worklet = new AudioWorkletNode(ctx, "alf-kws-audio-processor", {
         numberOfInputs: 1,
-        numberOfOutputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
         channelCount: 1,
       });
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
 
       worklet.port.onmessage = (ev: MessageEvent<WorkletToMainMessage>) => {
         this.handleWorkletMessage(ev.data);
       };
 
       source.connect(worklet);
+      worklet.connect(silentGain);
+      silentGain.connect(ctx.destination);
+
       this.sourceNode = source;
       this.workletNode = worklet;
+      this.keepAliveGain = silentGain;
       this.active = true;
 
       await this.acquireWakeLock();
@@ -293,6 +306,15 @@ export class AlfVoiceEngine {
   /** Explicitly stop mic tracks, close AudioContext, and release Screen Wake Lock. */
   async stop(): Promise<void> {
     this.active = false;
+
+    if (this.keepAliveGain) {
+      try {
+        this.keepAliveGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.keepAliveGain = null;
+    }
 
     if (this.workletNode) {
       this.workletNode.port.onmessage = null;

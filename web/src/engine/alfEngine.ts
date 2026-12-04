@@ -486,6 +486,12 @@ export class AlfInteractiveEngine {
     this.haptics.setVoiceCaptureMode(active, sharedCtx);
   }
 
+  /** Hides the touch-luring onboarding pill when hands-free voice mode is active. */
+  dismissOnboarding(): void {
+    this.tutorialStep = 3;
+    this.tutorialCongratsTimer = 0;
+  }
+
   private hitTestAlf(px: number, py: number): boolean {
     const [x1, y1, x2, y2] = this.lastAlfBoundsPx;
     return px >= x1 && px <= x2 && py >= y1 && py <= y2;
