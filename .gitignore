@@ -7,8 +7,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Local raw footage & intermediate video renders
+# Local raw footage, AI handoff prompts/artifacts & intermediate video renders
 _local_raw/
+handoff/
 outputs/
 data/
 *.mov
