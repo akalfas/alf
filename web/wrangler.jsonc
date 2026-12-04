@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alf-cotlacot",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    {
+      "pattern": "alf.cotlacot.ro",
+      "custom_domain": true
+    }
+  ]
+}

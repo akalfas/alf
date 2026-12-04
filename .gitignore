@@ -1,0 +1,28 @@
+# Python virtual environments & bytecode cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Local raw footage & intermediate video renders
+_local_raw/
+outputs/
+data/
+*.mov
+
+# Node / Vite / TypeScript / Cloudflare Wrangler
+node_modules/
+web/dist/
+web/.wrangler/
+.wrangler/
+*.tsbuildinfo
+
+# Environment variables & OS metadata
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

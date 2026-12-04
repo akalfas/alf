@@ -1,0 +1,627 @@
+import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlfInteractiveEngine,
+  CommandId,
+  FarPlaneStyle,
+  RawRigBundle,
+  TelemetrySnapshot,
+} from "./engine/alfEngine";
+import { StoryPage } from "./story/StoryPage";
+
+const COMMAND_BUTTONS: { id: CommandId; label: string; keyHint: string; fullWidth?: boolean }[] = [
+  { id: "la_pas", label: "La pas", keyHint: "1" },
+  { id: "stop", label: "Stop", keyHint: "2" },
+  { id: "sezi", label: "Șezi", keyHint: "3" },
+  { id: "culcat", label: "Culcat", keyHint: "4" },
+  { id: "pe_loc", label: "Pe loc (rămâi)", keyHint: "5", fullWidth: true },
+];
+
+const POSTURE_RO: Record<string, string> = {
+  walk: "În deplasare",
+  stand: "Stând la picior",
+  sit: "Șezut atent",
+  down: "Culcat (sfinx)",
+};
+
+let rigBundlePromise: Promise<RawRigBundle> | null = null;
+
+function fetchRigBundleOnce(): Promise<RawRigBundle> {
+  if (!rigBundlePromise) {
+    rigBundlePromise = fetch("/alf_rig_bundle.json").then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<RawRigBundle>;
+    });
+  }
+  return rigBundlePromise;
+}
+
+function isStoryPath(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, "").toLowerCase();
+  return clean === "/povestea" || clean === "/story";
+}
+
+export function App() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frameBoxRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<AlfInteractiveEngine | null>(null);
+
+  const [view, setView] = useState<"stage" | "story">(() =>
+    isStoryPath(window.location.pathname) ? "story" : "stage"
+  );
+  const [bundleData, setBundleData] = useState<RawRigBundle | null>(null);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot>({
+    fps: 60,
+    command: "sezi",
+    commandLabel: "ȘEZI!",
+    posture: "sit",
+    distanceMeters: 0,
+    facing: 1,
+    commandsCount: 0,
+    autoTrainer: false,
+  });
+
+  const [walkSpeed, setWalkSpeed] = useState(1.0);
+  const [springIntensity, setSpringIntensity] = useState(1.0);
+  const [showXRay, setShowXRay] = useState(false);
+  const [autoTrainer, setAutoTrainer] = useState(false);
+  const [farStyle, setFarStyle] = useState<FarPlaneStyle>("white_uniform");
+  const [tactileOn, setTactileOn] = useState(true);
+  const [gestureOnlyPreview, setGestureOnlyPreview] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [isMobilePortrait, setIsMobilePortrait] = useState(false);
+  const [portraitBannerDismissed, setPortraitBannerDismissed] = useState(false);
+
+  // Automatically detect mobile portrait orientation to recommend rotating to landscape
+  useEffect(() => {
+    const checkOrientation = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const portraitPhone = h > w * 1.05 && w < 768;
+      setIsMobilePortrait(portraitPhone);
+      if (!portraitPhone) {
+        // Quietly reset the banner if the user rotated to landscape and returns to portrait later
+        setPortraitBannerDismissed(false);
+      }
+    };
+    checkOrientation();
+    window.addEventListener("resize", checkOrientation);
+    window.addEventListener("orientationchange", checkOrientation);
+    return () => {
+      window.removeEventListener("resize", checkOrientation);
+      window.removeEventListener("orientationchange", checkOrientation);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setView(isStoryPath(window.location.pathname) ? "story" : "stage");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const navigateTo = useCallback((target: "stage" | "story") => {
+    const nextUrl = target === "story" ? "/povestea" : "/";
+    if (window.location.pathname !== nextUrl) {
+      window.history.pushState({}, "", nextUrl);
+    }
+    setMobileSheetOpen(false);
+    setView(target);
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchRigBundleOnce()
+      .then((bundle) => {
+        if (cancelled) return;
+        setBundleData(bundle);
+        engineRef.current = new AlfInteractiveEngine(bundle);
+        setReady(true);
+      })
+      .catch((err: unknown) => {
+        rigBundlePromise = null;
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : String(err));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const sendCommand = useCallback((cmd: CommandId) => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.haptics.unlockFromUserGesture(true);
+    eng.issueCommand(cmd, false, true);
+    setAutoTrainer(false);
+    setTelemetry((prev) => ({ ...prev, command: cmd, autoTrainer: false }));
+  }, []);
+
+  const handleFlip = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.haptics.unlockFromUserGesture(true);
+    eng.flipDirection(true);
+    setTelemetry((prev) => ({ ...prev, facing: eng.facing }));
+  }, []);
+
+  const handleTreat = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.haptics.unlockFromUserGesture(true);
+    eng.giveTreat();
+  }, []);
+
+  const handleToggleXRay = useCallback(() => {
+    setShowXRay((prev) => {
+      const next = !prev;
+      if (engineRef.current) engineRef.current.showXRay = next;
+      return next;
+    });
+  }, []);
+
+  const handleToggleAuto = useCallback(() => {
+    setAutoTrainer((prev) => {
+      const next = !prev;
+      if (engineRef.current) engineRef.current.autoTrainer = next;
+      return next;
+    });
+  }, []);
+
+  const handleToggleTactile = useCallback(() => {
+    setTactileOn((prev) => {
+      const next = !prev;
+      if (engineRef.current) {
+        engineRef.current.haptics.enabled = next;
+        if (next) engineRef.current.haptics.unlockFromUserGesture(true);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSetFarStyle = useCallback((st: FarPlaneStyle) => {
+    setFarStyle(st);
+    if (engineRef.current) engineRef.current.farPlaneStyle = st;
+  }, []);
+
+  const cycleFarStyle = useCallback(() => {
+    setFarStyle((prev) => {
+      const order: FarPlaneStyle[] = ["shaded", "white_soft", "white_uniform"];
+      const next = order[(order.indexOf(prev) + 1) % order.length];
+      if (engineRef.current) engineRef.current.farPlaneStyle = next;
+      return next;
+    });
+  }, []);
+
+  // Direct pointer / touch events on the stage ("Handler's Hand")
+  const toLocalCoords = (e: ReactPointerEvent<HTMLCanvasElement>): [number, number] => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return [e.clientX - rect.left, e.clientY - rect.top];
+  };
+
+  const onCanvasPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const [px, py] = toLocalCoords(e);
+    engineRef.current?.handlePointerDown(px, py);
+  };
+
+  const onCanvasPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const [px, py] = toLocalCoords(e);
+    engineRef.current?.handlePointerMove(px, py);
+  };
+
+  const onCanvasPointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const [px, py] = toLocalCoords(e);
+    engineRef.current?.handlePointerUp(px, py);
+  };
+
+  useEffect(() => {
+    if (view !== "stage") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const k = e.key.toLowerCase();
+      if (k === "1" || k === "w") sendCommand("la_pas");
+      else if (k === "2" || k === " ") {
+        e.preventDefault();
+        sendCommand("stop");
+      } else if (k === "3" || k === "s") sendCommand("sezi");
+      else if (k === "4" || k === "d") sendCommand("culcat");
+      else if (k === "5") sendCommand("pe_loc");
+      else if (k === "f" || k === "arrowleft" || k === "arrowright") handleFlip();
+      else if (k === "r" || k === "6") handleTreat();
+      else if (k === "x") handleToggleXRay();
+      else if (k === "v") cycleFarStyle();
+      else if (k === "escape") setMobileSheetOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [view, sendCommand, handleFlip, handleTreat, handleToggleXRay, cycleFarStyle]);
+
+  useEffect(() => {
+    if (!ready || view !== "stage") return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    let uiTick = 0;
+
+    const loop = (now: number) => {
+      const dt = (now - lastTs) / 1000;
+      lastTs = now;
+
+      const eng = engineRef.current;
+      const canvas = canvasRef.current;
+      const box = frameBoxRef.current;
+      if (eng && canvas && box) {
+        const snap = eng.step(dt);
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = box.clientWidth;
+        const cssH = box.clientHeight;
+        const targetW = Math.round(cssW * dpr);
+        const targetH = Math.round(cssH * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          eng.renderToCanvas(ctx, cssW, cssH);
+          ctx.restore();
+        }
+
+        uiTick += 1;
+        if (uiTick % 8 === 0) {
+          setTelemetry(snap);
+          setAutoTrainer(snap.autoTrainer);
+        }
+      }
+
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, [ready, view]);
+
+  if (view === "story") {
+    return <StoryPage bundle={bundleData} onOpenStage={() => navigateTo("stage")} />;
+  }
+
+  const controlsContent = (
+    <>
+      <section className="panel-card">
+        <h2 className="panel-heading">Comenzi Dresor</h2>
+        <div className="commands-grid">
+          {COMMAND_BUTTONS.map((btn) => {
+            const active = telemetry.command === btn.id;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                className={`cmd-btn${active ? " is-active" : ""}${
+                  btn.fullWidth ? " span-full" : ""
+                }`}
+                onClick={() => {
+                  sendCommand(btn.id);
+                  setMobileSheetOpen(false);
+                }}
+              >
+                <span>{btn.label}</span>
+                <kbd className="kbd-tag desktop-only">{btn.keyHint}</kbd>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="utility-row">
+          <button type="button" className="action-btn" onClick={handleFlip}>
+            <span>Întoarce ({telemetry.facing === 1 ? "→" : "←"})</span>
+            <kbd className="kbd-tag desktop-only">F</kbd>
+          </button>
+          <button
+            type="button"
+            className="action-btn treat-btn"
+            onClick={() => {
+              handleTreat();
+              setMobileSheetOpen(false);
+            }}
+          >
+            <span>Bravo! Recompensă</span>
+            <kbd className="kbd-tag desktop-only">R</kbd>
+          </button>
+        </div>
+      </section>
+
+      <section className="panel-card">
+        <h2 className="panel-heading">Moduri &amp; Fizică Live</h2>
+        <div className="toggles-stack">
+          <button
+            type="button"
+            className={`toggle-chip${tactileOn ? " is-on-tactile" : ""}`}
+            onClick={handleToggleTactile}
+          >
+            <span>Feedback Haptic &amp; Audio-Tactil</span>
+            <span>{tactileOn ? "ACTIV" : "OPRIT"}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`toggle-chip${autoTrainer ? " is-on-auto" : ""}`}
+            onClick={handleToggleAuto}
+          >
+            <span>Auto-Dresor (antrenament autonom)</span>
+            <span>{autoTrainer ? "ACTIV" : "OPRIT"}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`toggle-chip${showXRay ? " is-on-xray" : ""}`}
+            onClick={handleToggleXRay}
+          >
+            <span>Schelet 24 oase (vedere X-Ray)</span>
+            <kbd className="kbd-tag">{showXRay ? "ON" : "X"}</kbd>
+          </button>
+        </div>
+
+        <div className="slider-group">
+          <div className="slider-label-row">
+            <span>Picioare &amp; ureche plan secund</span>
+            <kbd className="kbd-tag desktop-only">V</kbd>
+          </div>
+          <div className="seg-group" role="group" aria-label="Stil plan secund">
+            {(
+              [
+                ["shaded", "Bej umbrit"],
+                ["white_soft", "Alb + gri"],
+                ["white_uniform", "Alb + negru"],
+              ] as [FarPlaneStyle, string][]
+            ).map(([stId, stLbl]) => (
+              <button
+                key={stId}
+                type="button"
+                className={`seg-btn${farStyle === stId ? " is-selected" : ""}`}
+                onClick={() => handleSetFarStyle(stId)}
+              >
+                {stLbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="slider-group">
+          <div className="slider-label-row">
+            <label htmlFor="speed-range">Ritm la pas</label>
+            <span>{walkSpeed.toFixed(2)}x</span>
+          </div>
+          <input
+            id="speed-range"
+            className="range-input"
+            type="range"
+            min="0.70"
+            max="1.40"
+            step="0.05"
+            value={walkSpeed}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setWalkSpeed(v);
+              if (engineRef.current) engineRef.current.walkSpeedMul = v;
+            }}
+          />
+        </div>
+
+        <div className="slider-group">
+          <div className="slider-label-row">
+            <label htmlFor="spring-range">Elasticitate coadă, urechi &amp; blană</label>
+            <span>{springIntensity.toFixed(2)}x</span>
+          </div>
+          <input
+            id="spring-range"
+            className="range-input"
+            type="range"
+            min="0.00"
+            max="1.80"
+            step="0.05"
+            value={springIntensity}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setSpringIntensity(v);
+              if (engineRef.current) engineRef.current.springIntensity = v;
+            }}
+          />
+        </div>
+      </section>
+    </>
+  );
+
+  return (
+    <div className={`studio-shell${gestureOnlyPreview ? " is-mobile-preview" : ""}`}>
+      <header className="studio-header">
+        <div className="brand-block">
+          <h1 className="brand-title">Alf</h1>
+          <span className="brand-subtitle desktop-only">
+            Studio Interactiv · Luring cu degetul, gesturi din mână &amp; haptics live
+          </span>
+        </div>
+
+        <div className="telemetry-strip" aria-label="Telemetrie și moduri rapide">
+          <span className="metric-pill">
+            <strong>{POSTURE_RO[telemetry.posture] ?? telemetry.posture}</strong>
+          </span>
+          <span className="metric-pill">
+            <strong>{telemetry.distanceMeters.toFixed(1)} m</strong>
+          </span>
+          <span className="metric-pill desktop-only">
+            Motor: <strong>{telemetry.fps} FPS</strong>
+          </span>
+
+          <button
+            type="button"
+            className={`top-pill-btn${tactileOn ? " is-active-pill" : ""}`}
+            onClick={handleToggleTactile}
+            title="Activează/oprește vibrațiile haptice și sunetul tactil"
+          >
+            {tactileOn ? "Tactil ON" : "Tactil OFF"}
+          </button>
+
+          <a
+            href="/povestea"
+            className="top-pill-btn story-pill-link"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateTo("story");
+            }}
+          >
+            Povestea proiectului
+          </a>
+
+          <button
+            type="button"
+            className={`top-pill-btn desktop-only-inline${
+              gestureOnlyPreview ? " is-active-pill" : ""
+            }`}
+            onClick={() => setGestureOnlyPreview((p) => !p)}
+          >
+            {gestureOnlyPreview ? "Mod Studio" : "Full-Screen Curat"}
+          </button>
+        </div>
+      </header>
+
+      <main className="stage-grid">
+        <section className="canvas-frame" ref={frameBoxRef} aria-label="Scena interactivă a lui Alf">
+          {loadError ? (
+            <div className="loading-box">Eroare la încărcarea rig-ului: {loadError}</div>
+          ) : !ready ? (
+            <div className="loading-box">Se încarcă geometria vectorială a lui Alf…</div>
+          ) : (
+            <>
+              <canvas
+                ref={canvasRef}
+                className="alf-canvas"
+                onPointerDown={onCanvasPointerDown}
+                onPointerMove={onCanvasPointerMove}
+                onPointerUp={onCanvasPointerUp}
+                onPointerCancel={onCanvasPointerUp}
+              />
+
+              <button
+                type="button"
+                className="minimal-menu-btn"
+                onClick={() => setMobileSheetOpen(true)}
+                aria-label="Deschide reglaje și comenzi"
+                aria-expanded={mobileSheetOpen}
+                title="Reglaje"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                  <circle cx="19" cy="12" r="1.5" fill="currentColor" />
+                </svg>
+              </button>
+
+              {isMobilePortrait && !portraitBannerDismissed && (
+                <div className="landscape-advisor" role="status">
+                  <svg
+                    className="rotate-phone-icon"
+                    width="28"
+                    height="28"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="6" y="3" width="12" height="18" rx="2.5" />
+                    <path d="M12 18h.01" />
+                  </svg>
+                  <div className="landscape-advisor-text">
+                    <strong>Rotește telefonul în Landscape</strong>
+                    <span>Pe orizontală ai toată pista deschisă în fața lui Alf pentru luring.</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="advisor-dismiss-btn"
+                    onClick={() => setPortraitBannerDismissed(true)}
+                  >
+                    OK
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        <aside className="control-sidebar" aria-label="Panou de comenzi dresor">
+          {controlsContent}
+        </aside>
+      </main>
+
+      {mobileSheetOpen && (
+        <div
+          className="sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reglaje și comenzi"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileSheetOpen(false);
+          }}
+        >
+          <div className="sheet-drawer">
+            <div className="sheet-header">
+              <strong>Comenzi &amp; Reglaje Motor</strong>
+              <div className="sheet-header-actions">
+                <a
+                  href="/povestea"
+                  className="top-pill-btn story-pill-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo("story");
+                  }}
+                >
+                  Povestea
+                </a>
+                {gestureOnlyPreview && (
+                  <button
+                    type="button"
+                    className="top-pill-btn"
+                    onClick={() => {
+                      setGestureOnlyPreview(false);
+                      setMobileSheetOpen(false);
+                    }}
+                  >
+                    Mod Studio
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="top-pill-btn"
+                  onClick={() => setMobileSheetOpen(false)}
+                >
+                  Închide
+                </button>
+              </div>
+            </div>
+            <div className="sheet-body">{controlsContent}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
