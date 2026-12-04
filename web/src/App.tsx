@@ -123,6 +123,7 @@ export function App() {
   const [portraitBannerDismissed, setPortraitBannerDismissed] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceModelReady, setVoiceModelReady] = useState(false);
   const [voiceHeardCmd, setVoiceHeardCmd] = useState<
     "pas" | "stop" | "sezi" | "culcat" | "bravo" | null
   >(null);
@@ -222,10 +223,18 @@ export function App() {
     const voice = new AlfVoiceEngine({ commandThreshold: 0.84 });
     voiceEngineRef.current = voice;
 
-    // Defer WASM preload slightly so initial Alf rig render stays instant
-    const warmupTimer = window.setTimeout(() => {
-      void voice.ensureWorkerInitialized().catch(() => {});
-    }, 600);
+    // Start WASM preload immediately at 0 ms when arriving via `?voice=1` (from LinkedIn/WhatsApp),
+    // otherwise defer 400 ms so initial rig render stays priority #1
+    const hasVoiceParam = window.location.search.includes("voice=1");
+    const warmupTimer = window.setTimeout(
+      () => {
+        void voice
+          .ensureWorkerInitialized()
+          .then(() => setVoiceModelReady(true))
+          .catch(() => {});
+      },
+      hasVoiceParam ? 0 : 400
+    );
 
     const unsubReflex = voice.onAttentionReflex(() => {
       lastVoiceActivityMsRef.current = performance.now();
@@ -271,6 +280,7 @@ export function App() {
       voice.dispose();
       voiceEngineRef.current = null;
       setVoiceActive(false);
+      setVoiceModelReady(false);
     };
   }, [view]);
 
@@ -280,11 +290,6 @@ export function App() {
     if (!voice) return;
     setVoiceError(null);
     setVoiceReadyPrompt(false);
-
-    // Clean `?voice=1` query param once interacted with
-    if (window.location.search.includes("voice=1")) {
-      window.history.replaceState({}, "", window.location.pathname);
-    }
 
     if (voice.isRunning) {
       eng?.setVoiceCaptureContext(false, null);
@@ -311,6 +316,9 @@ export function App() {
       eng?.dismissOnboarding();
       eng?.triggerAttentionReflex(1.0);
       setVoiceActive(true);
+      if (window.location.search.includes("voice=1")) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
     } catch (err) {
       eng?.setVoiceCaptureContext(false, null);
       setVoiceActive(false);
@@ -845,9 +853,14 @@ export function App() {
                       type="button"
                       data-voice-trigger="true"
                       className="advisor-dismiss-btn is-forest"
+                      disabled={!voiceModelReady || voiceLoading}
                       onClick={() => void handleToggleVoice()}
                     >
-                      Pornește microfonul
+                      {!voiceModelReady
+                        ? "Pregătesc vocea…"
+                        : voiceLoading
+                          ? "Pornește…"
+                          : "Pornește microfonul"}
                     </button>
                     <button
                       type="button"

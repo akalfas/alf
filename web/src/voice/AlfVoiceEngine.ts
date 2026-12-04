@@ -161,6 +161,7 @@ export class AlfVoiceEngine {
   private wakeLock: WakeLockSentinel | null = null;
 
   private active = false;
+  private workerReady = false;
   private warmupMs = 0;
   private lastProbs: Record<KwsClassName, number> = { ...ZERO_PROBS };
   private lastDspMs = 0;
@@ -239,6 +240,7 @@ export class AlfVoiceEngine {
         const msg = ev.data;
         if (msg.type === "READY") {
           this.warmupMs = msg.warmupMs;
+          this.workerReady = true;
           resolve(msg.warmupMs);
           return;
         }
@@ -301,10 +303,13 @@ export class AlfVoiceEngine {
       );
     }
 
-    // 1. MUST switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE calling
-    // getUserMedia(), otherwise WebKit throws "AudioSession category is not compatible with audio capture."
+    // 1. Kick off Worker WASM initialization in parallel, NEVER blocking AudioContext resume on network I/O!
+    const workerPromise = this.ensureWorkerInitialized();
+
+    // 2. Switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE calling getUserMedia()
     const navAny = navigator as unknown as { audioSession?: { type: string } };
-    if (navAny.audioSession) {
+    const assertPlayAndRecord = () => {
+      if (!navAny.audioSession) return;
       try {
         navAny.audioSession.type = "play-and-record";
       } catch {
@@ -314,9 +319,10 @@ export class AlfVoiceEngine {
           // Ignore on unsupported browsers
         }
       }
-    }
+    };
+    assertPlayAndRecord();
 
-    // 2. Trigger getUserMedia synchronously on the user gesture turn while audioSession is "play-and-record"
+    // 3. Trigger getUserMedia synchronously on the user gesture turn
     const streamPromise = navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -326,22 +332,28 @@ export class AlfVoiceEngine {
       },
     });
 
-    // 3. Create and resume the unified AudioContext right inside the user gesture turn
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx({ latencyHint: "interactive" });
-    this.audioCtx = ctx;
-    const resumePromise = ctx.state !== "running" ? ctx.resume() : Promise.resolve();
-
     try {
-      const [stream] = await Promise.all([
-        streamPromise,
-        resumePromise,
-        this.ensureWorkerInitialized(),
-      ]);
-
+      const stream = await streamPromise;
       this.stream = stream;
+
+      // Re-assert play-and-record after app-switch (e.g. LinkedIn -> Safari) & permission dialog!
+      assertPlayAndRecord();
+
+      // 4. Create and resume AudioContext AFTER getUserMedia resolves (prevents iOS permission
+      // dialog or app-switch interruption from leaving an earlier AudioContext stuck suspended!)
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx({ latencyHint: "interactive" });
+      this.audioCtx = ctx;
+
+      ctx.onstatechange = () => {
+        if (this.active && this.audioCtx && this.audioCtx.state !== "running") {
+          assertPlayAndRecord();
+          void this.audioCtx.resume().catch(() => {});
+        }
+      };
+
       if (ctx.state !== "running") {
         await ctx.resume();
       }
@@ -369,12 +381,19 @@ export class AlfVoiceEngine {
       worklet.connect(silentGain);
       silentGain.connect(ctx.destination);
 
+      if (ctx.state !== "running") {
+        await ctx.resume();
+      }
+
       this.sourceNode = source;
       this.workletNode = worklet;
       this.keepAliveGain = silentGain;
       this.active = true;
 
-      await this.acquireWakeLock();
+      window.addEventListener("touchstart", this.handleGestureKeepAlive, { passive: true });
+      window.addEventListener("click", this.handleGestureKeepAlive, { passive: true });
+
+      await Promise.all([workerPromise, this.acquireWakeLock()]);
       this.emitTelemetry();
     } catch (err) {
       await this.stop();
@@ -385,6 +404,10 @@ export class AlfVoiceEngine {
   /** Explicitly stop mic tracks, close AudioContext, and release Screen Wake Lock. */
   async stop(): Promise<void> {
     this.active = false;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("touchstart", this.handleGestureKeepAlive);
+      window.removeEventListener("click", this.handleGestureKeepAlive);
+    }
 
     if (this.keepAliveGain) {
       try {
@@ -548,7 +571,7 @@ export class AlfVoiceEngine {
       return;
     }
 
-    if (msg.type === "WINDOW_16K" && this.worker) {
+    if (msg.type === "WINDOW_16K" && this.worker && this.workerReady) {
       const workerMsg: MainToWorkerMessage = {
         type: "INFER_WINDOW",
         samples: msg.samples,
@@ -576,6 +599,12 @@ export class AlfVoiceEngine {
     };
     for (const cb of this.telemetryListeners) cb(ev);
   }
+
+  private readonly handleGestureKeepAlive = (): void => {
+    if (this.active && this.audioCtx && this.audioCtx.state !== "running") {
+      void this.audioCtx.resume().catch(() => {});
+    }
+  };
 
   private readonly handleVisibilityChange = (): void => {
     if (document.visibilityState === "visible" && this.active) {

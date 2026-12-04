@@ -455,6 +455,11 @@ body {
   width: 100%;
 }
 
+.advisor-dismiss-btn:disabled {
+  opacity: 0.68;
+  cursor: wait;
+}
+
 .advisor-dismiss-btn.is-forest {
   background-color: var(--accent-forest);
   border-color: var(--accent-forest);
