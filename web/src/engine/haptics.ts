@@ -15,6 +15,8 @@ export class TactileFeedback {
   soundEnabled = true;
 
   private audioCtx: AudioContext | null = null;
+  private ownsAudioCtx = true;
+  private voiceCaptureActive = false;
   private switchLabel: HTMLLabelElement | null = null;
   private lastStepMs = 0;
   private lastPetMs = 0;
@@ -67,6 +69,20 @@ export class TactileFeedback {
 
     const onTrustedGesture = (ev: Event) => {
       if (!this.enabled) return;
+      // If the user is tapping a microphone trigger button, switch to "play-and-record"
+      // immediately on touchstart so WebKit never enters "playback"-only mode before getUserMedia!
+      const targetEl = ev.target instanceof Element ? ev.target : null;
+      if (targetEl?.closest("[data-voice-trigger]")) {
+        const navAny = navigator as unknown as { audioSession?: { type: string } };
+        if (navAny.audioSession) {
+          try {
+            navAny.audioSession.type = "play-and-record";
+          } catch {
+            // Ignore
+          }
+        }
+        return;
+      }
       this.ensureAudioUnlocked();
       // WebKit also allows triggering the native Taptic switch on touchend / click!
       if (ev.type === "touchend" || ev.type === "click") {
@@ -79,14 +95,42 @@ export class TactileFeedback {
     window.addEventListener("click", onTrustedGesture, { passive: true });
   }
 
+  /**
+   * Coordinates with `AlfVoiceEngine` on iOS Safari WebKit so tactile feedback shares the
+   * unified microphone `AudioContext` and keeps `navigator.audioSession.type = "play-and-record"`.
+   */
+  setVoiceCaptureMode(active: boolean, sharedCtx: AudioContext | null = null): void {
+    this.voiceCaptureActive = active;
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession) {
+      try {
+        navAny.audioSession.type = active ? "play-and-record" : "playback";
+      } catch {
+        // Ignore
+      }
+    }
+    if (active && sharedCtx) {
+      if (this.audioCtx && this.ownsAudioCtx && this.audioCtx !== sharedCtx) {
+        void this.audioCtx.close().catch(() => {});
+      }
+      this.audioCtx = sharedCtx;
+      this.ownsAudioCtx = false;
+    } else if (!active && !this.ownsAudioCtx) {
+      this.audioCtx = null;
+      this.ownsAudioCtx = true;
+    }
+  }
+
   private ensureAudioUnlocked(): void {
     if (!this.enabled || !this.soundEnabled || typeof window === "undefined") return;
 
-    // iOS 17+ / 18+: bypass the hardware Silent switch so tactile audio transients remain active!
+    // iOS 17+ / 18+: use "play-and-record" while microphone capture is active (never "playback",
+    // which would mute WebKit mic capture), and "playback" otherwise to bypass Silent switch.
     const navAny = navigator as unknown as { audioSession?: { type: string } };
-    if (navAny.audioSession && navAny.audioSession.type !== "playback") {
+    const desiredType = this.voiceCaptureActive ? "play-and-record" : "playback";
+    if (navAny.audioSession && navAny.audioSession.type !== desiredType) {
       try {
-        navAny.audioSession.type = "playback";
+        navAny.audioSession.type = desiredType;
       } catch {
         // Ignore on browsers without audioSession support
       }
@@ -97,6 +141,7 @@ export class TactileFeedback {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (Ctx && !this.audioCtx) {
       this.audioCtx = new Ctx();
+      this.ownsAudioCtx = true;
     }
     if (this.audioCtx && this.audioCtx.state !== "running") {
       void this.audioCtx.resume();

@@ -126,9 +126,9 @@ function RomanianArticle({
         <p>
           Tot de aceea am împărțit munca în două: toată analiza grea a filmării s-a făcut o singură
           dată pe laptopul meu și a strâns desenul, oasele și mersul într-un singur fișier mic cât o
-          poză (244 KB). Așa pagina se deschide aproape instantaneu pe orice telefon, fără să-ți
-          consume bateria sau traficul de date, cu prețul că pe site te poți juca doar cu Alf, fără
-          să poți încărca pe loc un filmuleț cu alt câine.
+          poză (244 KB). Pagina se deschide repede pe orice telefon și consumă puțină baterie, dar
+          asta înseamnă că pe site te poți juca doar cu Alf; nu există un buton în care să încarci pe
+          loc un filmuleț cu alt câine.
         </p>
       </section>
 
@@ -306,18 +306,55 @@ function RomanianArticle({
       </section>
 
       <section className="story-section">
-        <h2>6. Poteca nordică și ce urmează</h2>
+        <h2>6. Poteca nordică</h2>
         <p>
-          La final l-am scos pe Alf din fundalul gol într-un decor de potecă nordică, desenat cu
-          linii mai subțiri ca el să rămână mereu în prim-plan: munți și brazi care curg în ritmuri
-          diferite în depărtare, codobaturi care își iau zborul când se apropie (făcându-i urechile
-          să ciulească), iarbă care se îndoaie sub pași și fluturi care vin curioși în jurul
-          degetului tău dacă ții mâna pe ecran.
+          După ce mișcarea a fost gata, l-am scos pe Alf din fundalul gol într-un decor de potecă
+          nordică, desenat cu linii mai subțiri ca el să rămână mereu în prim-plan: munți și brazi
+          care curg în ritmuri diferite în depărtare, codobaturi care își iau zborul când se apropie
+          (făcându-i urechile să ciulească), iarbă care se îndoaie sub pași și fluturi care vin
+          curioși în jurul degetului tău dacă ții mâna pe ecran.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>7. Al doilea experiment (Beta): comenzi vocale în română</h2>
+        <p>
+          În viața reală, Alf a învățat comenzile la{" "}
+          <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
+            Academia Canină
+          </a>
+          , așa că după ghidajul cu degetul am vrut să văd dacă poți lăsa telefonul pe masă și să îi
+          vorbești tot pe românește: <em>„Pas”</em>, <em>„Stop”</em>, <em>„Șezi”</em>,{" "}
+          <em>„Culcat”</em> și <em>„Bravo”</em>. Sună exagerat să antrenezi un model propriu doar
+          pentru cinci cuvinte, dar am încercat pe rând variantele existente și niciuna nu se
+          potrivea pe telefon.
         </p>
         <p>
-          Ghidajul cu degetul a fost primul nostru experiment de interacțiune fără butoane pe mobil;
-          următorul pe listă este să îl lăsăm pe Alf să răspundă direct la voce. Dacă vrei să arunci
-          un ochi și peste codul și calculele din spate, tot proiectul este public pe{" "}
+          Dictarea obișnuită din browser e gândită pentru propoziții întregi: așteaptă aproape o
+          secundă de liniște ca să fie sigură că ai terminat de vorbit și încurcă des cuvinte scurte
+          în română precum <em>„Șezi”</em> cu <em>„șase”</em> sau <em>„Pas”</em> cu <em>„azi”</em>.
+          Nu am vrut nici să trimit microfonul deschis al oamenilor către un server extern pentru un
+          simplu joc, iar modelele mari de transcriere rulate direct în pagină cer zeci de megabytes
+          descărcați pe telefon doar ca să deosebească cinci comenzi.
+        </p>
+        <p>
+          Așa că m-am înregistrat pe telefon rostind comenzile prin casă, am completat setul cu voci
+          sintetice în română și cu cuvinte apropiate ca sunet pe care să le ignore (
+          <em>călcat</em>, <em>mâncat</em>, <em>șase</em>, <em>lasă</em>, <em>tot</em>,{" "}
+          <em>opt</em>), și am antrenat un model mic de 592 KB care rulează local în telefon. Ca Alf
+          să reacționeze din clipa în care deschizi gura, ascultarea e împărțită în doi pași: în
+          primele ~30 de milisecunde de când îți simte vocea ciulește urechile, iar imediat ce
+          termini cuvântul face mișcarea.
+        </p>
+        <p>
+          Am pus eticheta <strong>Beta</strong> lângă microfon pentru că partea asta e încă un
+          experiment cu destule colțuri. Motorul care rulează modelul adaugă câțiva megabytes
+          (descărcați doar dacă apeși pe microfon). Chiar la primele teste cu un prieten au ieșit la
+          iveală două surprize: linkul deschis direct în fereastra din WhatsApp sau LinkedIn nu are
+          voie să pornească microfonul pe iPhone până nu treci în Safari, iar cuvântul{" "}
+          <em>„Stop”</em> din vocile sintetice fusese citit cu accent englezesc și rata pronunția
+          noastră scurtă din română până am refăcut setul. Tot codul, de la extracția mișcării până
+          la antrenarea vocii, este public pe{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
             GitHub (akalfas/alf)
           </a>
@@ -330,9 +367,9 @@ function RomanianArticle({
           <div>
             <strong>Ieși cu Alf pe potecă pe tot ecranul</strong>
             <p>
-              Pe telefon, deschide scena principală și întoarce ecranul pe orizontală: ține degetul
-              apăsat în fața lui Alf ca să meargă cot la cot cu tine, ridică mâna pentru Șezi,
-              coboar-o spre pământ pentru Culcat sau atinge-l ca să-i arunci o recompensă.
+              Pe telefon, deschide scena principală în Safari sau Chrome: îl poți ghida cu degetul
+              pe orizontală sau poți apăsa pe microfonul Beta din colț ca să-i spui direct „Pas”,
+              „Stop”, „Șezi”, „Culcat” și „Bravo”.
             </p>
           </div>
           <a
@@ -387,7 +424,7 @@ function EnglishArticle({
       <section className="story-section">
         <h2>Why not just use an AI video generator?</h2>
         <p>
-          Today's AI video tools can animate a photo of your dog, yet you hit two walls right away:
+          Today's AI video tools can animate a photo of your dog, but you hit two limits right away:
           the way the legs move is invented from an average of thousands of other dogs (and on a
           less common breed like a Norwegian Elkhound, his features quickly start drifting toward a
           Husky or a wolf once he moves around), and what you get back is a fixed video clip you can
@@ -404,9 +441,9 @@ function EnglishArticle({
         <p>
           That also explains why the work is split in two halves: all the heavy video analysis ran
           once on my laptop and packed the drawing, the bones, and the walk into a single 244 KB
-          file, roughly the size of one photo. That way the page opens right away on any phone
-          without draining your battery or mobile data, at the cost that you can only play with Alf
-          here rather than uploading a clip of another dog on the spot.
+          file, roughly the size of one photo. The page opens quickly on a phone and goes easy on
+          battery, though the trade-off is that you can only play with Alf here; there is no button
+          to upload a clip of your own dog.
         </p>
       </section>
 
@@ -442,8 +479,8 @@ function EnglishArticle({
         </figure>
 
         <p>
-          That first version stepped in the right rhythm, yet looked nothing like my dog. Every leg
-          segment rotated on its own, leaving gaps at the shoulder and hip like a jointed wooden
+          That first version stepped in the right rhythm, but he looked nothing like my dog. Every
+          leg segment rotated on its own, leaving gaps at the shoulder and hip like a jointed wooden
           toy.
         </p>
       </section>
@@ -451,10 +488,10 @@ function EnglishArticle({
       <section className="story-section">
         <h2>2. One continuous outline, like a sleeve over an arm</h2>
         <p>
-          So the line of his chest and back would flow without cuts at the joints, I threw out the
-          separate cutout pieces. Instead, I drew one continuous ink outline and built a hidden
-          24-bone skeleton inside it. As each bone moves, it pulls the nearby ink line along with
-          it, much like a coat sleeve bends naturally with your arm.
+          To keep the line of his chest and back unbroken across the joints, I replaced the separate
+          cutout pieces with a single continuous ink outline over a hidden 24-bone skeleton. As each
+          bone moves, it pulls the nearby ink line along with it, much like a coat sleeve bends
+          naturally with your arm.
         </p>
 
         <figure className="story-media-card">
@@ -523,7 +560,7 @@ function EnglishArticle({
         <p>
           At the same stage I also simplified the palette. Early on I had tinted the far-side legs a
           darker beige, worried all four legs would tangle together otherwise. In a still screenshot
-          that extra tint helps a bit, yet in motion a plain black-and-white drawing looked much
+          that extra tint helps a bit, though in motion a plain black-and-white drawing looked much
           cleaner because your eye tells the legs apart from the alternating rhythm of his stride.
         </p>
       </section>
@@ -582,18 +619,54 @@ function EnglishArticle({
       </section>
 
       <section className="story-section">
-        <h2>6. The Nordic trail and what comes next</h2>
+        <h2>6. The Nordic trail</h2>
         <p>
-          Finally, I took Alf out of the blank test room and placed him on a Nordic park path drawn
-          with finer ink lines so his black-and-white silhouette stays front and center: distant
-          hills and pines scrolling at different speeds, wagtails that take flight as he trots past
-          (making his ears perk up), grass bending under his paws, and butterflies that drift over
-          to circle your finger if you hold your hand on screen.
+          Once his movement felt right, I took Alf out of the blank test room and placed him on a
+          Nordic park path drawn with finer ink lines so his black-and-white silhouette stays front
+          and center: distant hills and pines scrolling at different speeds, wagtails that take
+          flight as he trots past (making his ears perk up), grass bending under his paws, and
+          butterflies that drift over to circle your finger if you hold your hand on screen.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>7. Second experiment (Beta): voice commands in Romanian</h2>
+        <p>
+          In real life, Alf learned his manners in Romanian at{" "}
+          <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
+            Academia Canină
+          </a>
+          , so after finger luring I wanted to see if you could set your phone down and speak those
+          same words to him on the web: <em>"Pas"</em> (walk), <em>"Stop"</em>, <em>"Șezi"</em>{" "}
+          (sit), <em>"Culcat"</em> (lie down), and <em>"Bravo"</em>. Training a custom voice model
+          for five words sounds excessive, so I tried the existing browser options first and ran
+          into a problem with each one on a phone.
         </p>
         <p>
-          Finger luring was our first experiment in button-free mobile interaction; next on the list
-          is letting Alf respond to voice commands. If you want to peek at the code and math
-          underneath, the whole project is open on{" "}
+          Built-in browser dictation is made for full sentences: it waits nearly a second of silence
+          to be sure you finished talking and regularly turns short Romanian words like{" "}
+          <em>"Șezi"</em> or <em>"Pas"</em> into <em>"șase"</em> or <em>"azi"</em>. Streaming an
+          open microphone to a remote server felt wrong for a small public toy, and running a
+          general-purpose speech model in the page asks mobile visitors to download 40+ MB just to
+          tell five words apart.
+        </p>
+        <p>
+          So I recorded myself saying the commands at home on my phone, mixed in synthetic Romanian
+          voices plus close-sounding words to ignore (<em>călcat</em>, <em>mâncat</em>,{" "}
+          <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>), and trained a 592 KB model that
+          runs on the phone itself so microphone audio stays on your device. Listening happens in
+          two steps: within ~30 ms of picking up your voice, Alf perks his ears, and right after you
+          finish the word he carries out the command.
+        </p>
+        <p>
+          The microphone button carries a <strong>Beta</strong> tag because this part still has
+          rough edges. The browser engine that runs the model adds a few megabytes (downloaded only
+          when you tap the mic icon). Even the first test with a friend turned up two surprises:
+          opening the link inside WhatsApp or LinkedIn's in-app browser blocks microphone access on
+          an iPhone until you jump over to Safari, and the synthetic voices had read{" "}
+          <em>"Stop"</em> with an English vowel that missed his crisp Romanian pronunciation until I
+          regenerated the training clips. All the code, from motion tracking to voice training, is
+          open on{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
             GitHub (akalfas/alf)
           </a>
@@ -606,9 +679,9 @@ function EnglishArticle({
           <div>
             <strong>Take Alf out on the fullscreen trail</strong>
             <p>
-              On a phone, open the main stage and turn your screen sideways: hold your finger in
-              front of Alf so he walks side by side with you, lift up for Sit, lower toward the
-              ground for Lie down, or tap him to toss a treat.
+              On a phone, open the main stage in Safari or Chrome: guide Alf side by side with your
+              finger in Landscape, or tap the Beta mic button in the corner and try saying "Pas",
+              "Stop", "Șezi", "Culcat", and "Bravo".
             </p>
           </div>
           <a

@@ -1,0 +1,607 @@
+/**
+ * `AlfVoiceEngine` — Two-stage perceptual voice SDK built for iOS Safari / WebKit:
+ *
+ * 1. Stage 1 (<50 ms): Acoustic orienting reflex inside `AudioWorklet` -> ear perk & gaze lock.
+ * 2. Stage 2 (120–200 ms): `onnxruntime-web` WASM SIMD128 KWS classification -> command execution.
+ *
+ * Strictly enforces WebKit guardrails:
+ * - Disables `echoCancellation`, `noiseSuppression`, and `autoGainControl` on capture.
+ * - Shares a single unified `AudioContext` (`play-and-record` audioSession on iOS 17+).
+ * - Releases hardware mic tracks (`track.stop()`) to extinguish the iOS orange Dynamic Island dot.
+ * - Acquires and re-acquires `navigator.wakeLock` across `visibilitychange`.
+ */
+
+import {
+  createAlfWorkletBlobUrl,
+  ProsodySummary,
+  WorkletToMainMessage,
+} from "./worklet/alfAudioWorklet";
+import type {
+  KwsClassName,
+  KwsCommandName,
+  MainToWorkerMessage,
+  WorkerToMainMessage,
+} from "./worker/kwsWorker";
+
+export type { KwsClassName, KwsCommandName, ProsodySummary };
+
+export interface AttentionReflexEvent {
+  rms: number;
+  noiseFloor: number;
+  vocalRatio: number;
+  repetitionCount: number;
+  estimatedOnsetLatencyMs: number;
+  timestampMs: number;
+}
+
+export interface VoiceCommandEvent {
+  command: KwsCommandName;
+  confidence: number;
+  probs: Record<KwsClassName, number>;
+  prosody: ProsodySummary;
+  inferenceMs: number;
+  timestampMs: number;
+}
+
+export interface VoiceTelemetryEvent {
+  rms: number;
+  peak: number;
+  noiseFloor: number;
+  vocalRatio: number;
+  isSpeech: boolean;
+  probs: Record<KwsClassName, number>;
+  dspMs: number;
+  ortMs: number;
+  totalMs: number;
+  sampleRateHz: number;
+  wakeLockActive: boolean;
+}
+
+export interface AlfVoiceEngineOptions {
+  modelUrl?: string;
+  filterbankUrl?: string;
+  wasmPaths?: string;
+  commandThreshold?: number;
+  unknownMaxProb?: number;
+  cooldownMs?: number;
+}
+
+const ZERO_PROBS: Record<KwsClassName, number> = {
+  sezi: 0,
+  culcat: 0,
+  pas: 0,
+  stop: 0,
+  bravo: 0,
+  unknown: 0,
+  noise: 1,
+};
+
+export function isEmbeddedInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return (
+    /LinkedInApp|WhatsApp|Instagram|FBAN|FBAV|Line\/|MicroMessenger|TikTok/i.test(ua) ||
+    (/iPhone|iPad|iPod/i.test(ua) && !/Safari/i.test(ua))
+  );
+}
+
+/**
+ * Builds an OS-native breakout link (`x-safari-https://` on iOS 17+, `intent://` on Android)
+ * so users opening Alf inside LinkedIn or Instagram can jump straight to Safari/Chrome in 1 tap.
+ */
+export function buildExternalBrowserBreakoutUrl(targetHttpsUrl: string): {
+  href: string;
+  browserLabel: string;
+} {
+  if (typeof navigator === "undefined") {
+    return { href: targetHttpsUrl, browserLabel: "browser" };
+  }
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+
+  if (isIOS) {
+    const match = ua.match(/OS (\d+)_/);
+    const major = match ? parseInt(match[1], 10) : 17;
+    if (major >= 17 && /^https?:\/\//.test(targetHttpsUrl)) {
+      return { href: `x-safari-${targetHttpsUrl}`, browserLabel: "Safari" };
+    }
+    return { href: `com-apple-mobilesafari-tab:${targetHttpsUrl}`, browserLabel: "Safari" };
+  }
+
+  if (isAndroid && targetHttpsUrl.startsWith("https://")) {
+    const withoutScheme = targetHttpsUrl.replace(/^https:\/\//, "");
+    return {
+      href: `intent://${withoutScheme}#Intent;scheme=https;package=com.android.chrome;end`,
+      browserLabel: "Chrome",
+    };
+  }
+
+  return { href: targetHttpsUrl, browserLabel: "Safari / Chrome" };
+}
+
+export class MicPermissionBlockedError extends Error {
+  readonly isBlocked = true;
+  constructor(message: string) {
+    super(message);
+    this.name = "MicPermissionBlockedError";
+  }
+}
+
+function toVoiceEngineError(err: unknown): Error {
+  const name = err instanceof DOMException ? err.name : (err as { name?: string })?.name ?? "";
+  const msg = err instanceof Error ? err.message : String(err);
+
+  if (
+    name === "NotAllowedError" ||
+    name === "SecurityError" ||
+    /not allowed by the user agent/i.test(msg)
+  ) {
+    return new MicPermissionBlockedError(
+      "Browserele interne din aplicații (LinkedIn, WhatsApp) nu permit accesul la microfon pe telefon."
+    );
+  }
+
+  if (name === "NotFoundError") {
+    return new Error("Nu am găsit niciun microfon disponibil pe acest dispozitiv.");
+  }
+
+  return new Error(msg);
+}
+
+export class AlfVoiceEngine {
+  private worker: Worker | null = null;
+  private workerReadyPromise: Promise<number> | null = null;
+  private stream: MediaStream | null = null;
+  private audioCtx: AudioContext | null = null;
+  private sourceNode: MediaStreamAudioSourceNode | null = null;
+  private workletNode: AudioWorkletNode | null = null;
+  private keepAliveGain: GainNode | null = null;
+  private workletBlobUrl: string | null = null;
+  private wakeLock: WakeLockSentinel | null = null;
+
+  private active = false;
+  private warmupMs = 0;
+  private lastProbs: Record<KwsClassName, number> = { ...ZERO_PROBS };
+  private lastDspMs = 0;
+  private lastOrtMs = 0;
+  private lastTotalMs = 0;
+  private lastRms = 0;
+  private lastPeak = 0;
+  private lastNoiseFloor = 0.004;
+  private lastVocalRatio = 0;
+  private lastIsSpeech = false;
+
+  private readonly options: Required<AlfVoiceEngineOptions>;
+  private readonly reflexListeners = new Set<(ev: AttentionReflexEvent) => void>();
+  private readonly commandListeners = new Set<(ev: VoiceCommandEvent) => void>();
+  private readonly telemetryListeners = new Set<(ev: VoiceTelemetryEvent) => void>();
+  private readonly errorListeners = new Set<(msg: string) => void>();
+
+  constructor(options: AlfVoiceEngineOptions = {}) {
+    this.options = {
+      modelUrl: options.modelUrl ?? "/models/alf_kws_ro.onnx?v=20261204-beta",
+      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-beta",
+      wasmPaths: options.wasmPaths ?? "/ort/",
+      commandThreshold: options.commandThreshold ?? 0.84,
+      unknownMaxProb: options.unknownMaxProb ?? 0.30,
+      cooldownMs: options.cooldownMs ?? 650,
+    };
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    }
+  }
+
+  get isRunning(): boolean {
+    return this.active;
+  }
+
+  get audioContext(): AudioContext | null {
+    return this.audioCtx;
+  }
+
+  get workerWarmupMs(): number {
+    return this.warmupMs;
+  }
+
+  onAttentionReflex(cb: (ev: AttentionReflexEvent) => void): () => void {
+    this.reflexListeners.add(cb);
+    return () => this.reflexListeners.delete(cb);
+  }
+
+  onCommand(cb: (ev: VoiceCommandEvent) => void): () => void {
+    this.commandListeners.add(cb);
+    return () => this.commandListeners.delete(cb);
+  }
+
+  onTelemetry(cb: (ev: VoiceTelemetryEvent) => void): () => void {
+    this.telemetryListeners.add(cb);
+    return () => this.telemetryListeners.delete(cb);
+  }
+
+  onError(cb: (msg: string) => void): () => void {
+    this.errorListeners.add(cb);
+    return () => this.errorListeners.delete(cb);
+  }
+
+  /** Preload the ONNX Runtime Web Worker before the user even taps the mic button. */
+  ensureWorkerInitialized(): Promise<number> {
+    if (this.workerReadyPromise) return this.workerReadyPromise;
+
+    this.workerReadyPromise = new Promise<number>((resolve, reject) => {
+      const worker = new Worker(new URL("./worker/kwsWorker.ts", import.meta.url), {
+        type: "module",
+      });
+      this.worker = worker;
+
+      worker.onmessage = (ev: MessageEvent<WorkerToMainMessage>) => {
+        const msg = ev.data;
+        if (msg.type === "READY") {
+          this.warmupMs = msg.warmupMs;
+          resolve(msg.warmupMs);
+          return;
+        }
+        if (msg.type === "ERROR") {
+          for (const cb of this.errorListeners) cb(msg.message);
+          reject(new Error(msg.message));
+          return;
+        }
+        if (msg.type === "FRAME_RESULT") {
+          this.lastProbs = msg.probs;
+          this.lastDspMs = msg.dspMs;
+          this.lastOrtMs = msg.ortMs;
+          this.lastTotalMs = msg.totalMs;
+          this.emitTelemetry();
+          return;
+        }
+        if (msg.type === "COMMAND_DETECTED") {
+          const eventObj: VoiceCommandEvent = {
+            command: msg.command,
+            confidence: msg.confidence,
+            probs: msg.probs,
+            prosody: msg.prosody,
+            inferenceMs: msg.totalMs,
+            timestampMs: performance.now(),
+          };
+          for (const cb of this.commandListeners) cb(eventObj);
+        }
+      };
+
+      worker.onerror = (err) => {
+        const text = err.message || "KWS Web Worker failed to initialize";
+        for (const cb of this.errorListeners) cb(text);
+        reject(new Error(text));
+      };
+
+      const initMsg: MainToWorkerMessage = {
+        type: "INIT",
+        modelUrl: this.options.modelUrl,
+        filterbankUrl: this.options.filterbankUrl,
+        wasmPaths: this.options.wasmPaths,
+        commandThreshold: this.options.commandThreshold,
+        unknownMaxProb: this.options.unknownMaxProb,
+        cooldownMs: this.options.cooldownMs,
+      };
+      worker.postMessage(initMsg);
+    });
+
+    return this.workerReadyPromise;
+  }
+
+  /**
+   * Must be invoked inside a synchronous user gesture (`click` / `touchend`) on iOS Safari.
+   */
+  async start(): Promise<void> {
+    if (this.active) return;
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error(
+        "Microphone API unavailable. On iPhone Safari, open this page over HTTPS (not plain HTTP)."
+      );
+    }
+
+    // 1. MUST switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE calling
+    // getUserMedia(), otherwise WebKit throws "AudioSession category is not compatible with audio capture."
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession) {
+      try {
+        navAny.audioSession.type = "play-and-record";
+      } catch {
+        try {
+          navAny.audioSession.type = "auto";
+        } catch {
+          // Ignore on unsupported browsers
+        }
+      }
+    }
+
+    // 2. Trigger getUserMedia synchronously on the user gesture turn while audioSession is "play-and-record"
+    const streamPromise = navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+      },
+    });
+
+    // 3. Create and resume the unified AudioContext right inside the user gesture turn
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx({ latencyHint: "interactive" });
+    this.audioCtx = ctx;
+    const resumePromise = ctx.state !== "running" ? ctx.resume() : Promise.resolve();
+
+    try {
+      const [stream] = await Promise.all([
+        streamPromise,
+        resumePromise,
+        this.ensureWorkerInitialized(),
+      ]);
+
+      this.stream = stream;
+      if (ctx.state !== "running") {
+        await ctx.resume();
+      }
+
+      this.workletBlobUrl = createAlfWorkletBlobUrl();
+      await ctx.audioWorklet.addModule(this.workletBlobUrl);
+
+      const source = ctx.createMediaStreamSource(stream);
+      // Keep numberOfOutputs: 1 routed through a 0-gain sink to ctx.destination so WebKit
+      // never culls or suspends the AudioWorklet graph during hands-free idle!
+      const worklet = new AudioWorkletNode(ctx, "alf-kws-audio-processor", {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        channelCount: 1,
+      });
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+
+      worklet.port.onmessage = (ev: MessageEvent<WorkletToMainMessage>) => {
+        this.handleWorkletMessage(ev.data);
+      };
+
+      source.connect(worklet);
+      worklet.connect(silentGain);
+      silentGain.connect(ctx.destination);
+
+      this.sourceNode = source;
+      this.workletNode = worklet;
+      this.keepAliveGain = silentGain;
+      this.active = true;
+
+      await this.acquireWakeLock();
+      this.emitTelemetry();
+    } catch (err) {
+      await this.stop();
+      throw toVoiceEngineError(err);
+    }
+  }
+
+  /** Explicitly stop mic tracks, close AudioContext, and release Screen Wake Lock. */
+  async stop(): Promise<void> {
+    this.active = false;
+
+    if (this.keepAliveGain) {
+      try {
+        this.keepAliveGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.keepAliveGain = null;
+    }
+
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+      try {
+        this.workletNode.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.workletNode = null;
+    }
+
+    if (this.sourceNode) {
+      try {
+        this.sourceNode.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.sourceNode = null;
+    }
+
+    if (this.workletBlobUrl) {
+      URL.revokeObjectURL(this.workletBlobUrl);
+      this.workletBlobUrl = null;
+    }
+
+    // Mandatory on iOS Safari to extinguish the orange Dynamic Island mic indicator!
+    if (this.stream) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+    }
+
+    if (this.audioCtx) {
+      try {
+        await this.audioCtx.close();
+      } catch {
+        // Ignore
+      }
+      this.audioCtx = null;
+    }
+
+    await this.releaseWakeLock();
+    this.lastIsSpeech = false;
+    this.lastRms = 0;
+    this.lastPeak = 0;
+    this.emitTelemetry();
+  }
+
+  /** Update Stage 2 detection thresholds on the fly without restarting mic capture. */
+  updateConfig(config: {
+    commandThreshold?: number;
+    unknownMaxProb?: number;
+    cooldownMs?: number;
+  }): void {
+    if (typeof config.commandThreshold === "number") {
+      this.options.commandThreshold = config.commandThreshold;
+    }
+    if (typeof config.unknownMaxProb === "number") {
+      this.options.unknownMaxProb = config.unknownMaxProb;
+    }
+    if (typeof config.cooldownMs === "number") {
+      this.options.cooldownMs = config.cooldownMs;
+    }
+    if (this.worker) {
+      const msg: MainToWorkerMessage = { type: "UPDATE_CONFIG", ...config };
+      this.worker.postMessage(msg);
+    }
+  }
+
+  /**
+   * Inject a synthetic or recorded 12,000-sample (16 kHz) window directly through
+   * the Worker (`LogMelExtractor` + `onnxruntime-web` WASM) for smoke testing without a mic.
+   */
+  async injectTestWindow(samples16k: Float32Array, simulateReflex = true): Promise<void> {
+    await this.ensureWorkerInitialized();
+    if (!this.worker) return;
+
+    if (simulateReflex) {
+      const reflexEv: AttentionReflexEvent = {
+        rms: 0.12,
+        noiseFloor: 0.004,
+        vocalRatio: 0.78,
+        repetitionCount: 1,
+        estimatedOnsetLatencyMs: 24,
+        timestampMs: performance.now(),
+      };
+      for (const cb of this.reflexListeners) cb(reflexEv);
+    }
+
+    const copy = Float32Array.from(samples16k);
+    const msg: MainToWorkerMessage = {
+      type: "INFER_WINDOW",
+      samples: copy,
+      isActiveSpeech: true,
+      bypassSmoothing: true,
+      prosody: {
+        rmsPeak: 0.32,
+        durationMs: 420,
+        pitchTrend: "rising",
+        pitchSlopeHz: 85,
+        enthusiasm: 0.76,
+        repetitionCount: 1,
+      },
+    };
+    this.worker.postMessage(msg, [copy.buffer]);
+  }
+
+  dispose(): void {
+    void this.stop();
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    }
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+      this.workerReadyPromise = null;
+    }
+  }
+
+  private handleWorkletMessage(msg: WorkletToMainMessage): void {
+    if (msg.type === "AUDIO_METER") {
+      this.lastRms = msg.rms;
+      this.lastPeak = msg.peak;
+      this.lastNoiseFloor = msg.noiseFloor;
+      this.lastVocalRatio = msg.vocalRatio;
+      this.lastIsSpeech = msg.isSpeech;
+      this.emitTelemetry();
+      return;
+    }
+
+    if (msg.type === "VOICE_ONSET") {
+      this.lastRms = msg.rms;
+      this.lastNoiseFloor = msg.noiseFloor;
+      this.lastVocalRatio = msg.vocalRatio;
+      this.lastIsSpeech = true;
+
+      // Base latency = AudioContext baseLatency (~10-18 ms on iOS) + 2 quanta (~5.3 ms)
+      const ctxLatMs = (this.audioCtx?.baseLatency ?? 0.015) * 1000;
+      const hwRate = this.audioCtx?.sampleRate ?? 48000;
+      const twoQuantaMs = ((128 * 2) / hwRate) * 1000;
+      const estimatedOnsetLatencyMs = Math.round(ctxLatMs + twoQuantaMs);
+
+      const ev: AttentionReflexEvent = {
+        rms: msg.rms,
+        noiseFloor: msg.noiseFloor,
+        vocalRatio: msg.vocalRatio,
+        repetitionCount: msg.repetitionCount,
+        estimatedOnsetLatencyMs,
+        timestampMs: performance.now(),
+      };
+      for (const cb of this.reflexListeners) cb(ev);
+      this.emitTelemetry();
+      return;
+    }
+
+    if (msg.type === "WINDOW_16K" && this.worker) {
+      const workerMsg: MainToWorkerMessage = {
+        type: "INFER_WINDOW",
+        samples: msg.samples,
+        isActiveSpeech: msg.isActiveSpeech,
+        prosody: msg.prosody,
+      };
+      this.worker.postMessage(workerMsg, [msg.samples.buffer]);
+    }
+  }
+
+  private emitTelemetry(): void {
+    if (this.telemetryListeners.size === 0) return;
+    const ev: VoiceTelemetryEvent = {
+      rms: this.lastRms,
+      peak: this.lastPeak,
+      noiseFloor: this.lastNoiseFloor,
+      vocalRatio: this.lastVocalRatio,
+      isSpeech: this.lastIsSpeech,
+      probs: this.lastProbs,
+      dspMs: this.lastDspMs,
+      ortMs: this.lastOrtMs,
+      totalMs: this.lastTotalMs,
+      sampleRateHz: this.audioCtx?.sampleRate ?? 0,
+      wakeLockActive: Boolean(this.wakeLock && !this.wakeLock.released),
+    };
+    for (const cb of this.telemetryListeners) cb(ev);
+  }
+
+  private readonly handleVisibilityChange = (): void => {
+    if (document.visibilityState === "visible" && this.active) {
+      void this.acquireWakeLock();
+      if (this.audioCtx && this.audioCtx.state === "suspended") {
+        void this.audioCtx.resume();
+      }
+    }
+  };
+
+  private async acquireWakeLock(): Promise<void> {
+    if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
+    try {
+      this.wakeLock = await navigator.wakeLock.request("screen");
+    } catch {
+      // Ignore if battery saver or background tab blocks Wake Lock
+    }
+  }
+
+  private async releaseWakeLock(): Promise<void> {
+    if (!this.wakeLock) return;
+    try {
+      await this.wakeLock.release();
+    } catch {
+      // Ignore
+    }
+    this.wakeLock = null;
+  }
+}

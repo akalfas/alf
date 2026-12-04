@@ -12,6 +12,8 @@ _local_raw/
 handoff/
 outputs/
 data/
+pipeline/kws/data/
+pipeline/kws/checkpoints/
 *.mov
 
 # Node / Vite / TypeScript / Cloudflare Wrangler

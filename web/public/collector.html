@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Alf KWS Collector (16kHz WAV)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #22c55e; --rec: #ef4444; --warn: #f59e0b; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); padding: 16px; display: flex; flex-direction: column; min-height: 100dvh; gap: 12px; }
+    .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .card { background: var(--card); border-radius: 16px; padding: 16px; }
+    select, input, button { font-size: 15px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: var(--text); padding: 10px 12px; }
+    button { font-weight: 600; cursor: pointer; border: none; background: #334155; }
+    button.primary { background: var(--accent); color: #052e16; }
+    button.danger { background: var(--rec); color: #fff; }
+    button:disabled { opacity: 0.4; }
+    .prompt-box { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 10px; border: 2px solid #334155; transition: border-color 0.12s, background 0.12s; }
+    .prompt-box.listening { border-color: var(--warn); }
+    .prompt-box.capturing { border-color: var(--rec); background: rgba(239, 68, 68, 0.12); }
+    .prompt-box.saved { border-color: var(--accent); background: rgba(34, 197, 94, 0.12); }
+    .word { font-size: 46px; font-weight: 800; letter-spacing: 0.5px; margin: 4px 0; }
+    .hint { font-size: 17px; color: var(--warn); font-weight: 600; }
+    .sub { font-size: 13px; color: var(--muted); }
+    .meter-wrap { width: 100%; height: 10px; background: #0f172a; border-radius: 99px; overflow: hidden; }
+    .meter-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.05s linear; }
+    .big-btn { width: 100%; padding: 20px; font-size: 18px; border-radius: 14px; }
+    .stats { font-size: 13px; color: var(--muted); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+    .stat-pill { background: #0f172a; padding: 8px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <div class="row">
+      <input id="speakerInput" value="user01" style="width: 95px;" placeholder="Speaker" />
+      <select id="envSelect">
+        <option value="indoor">🏠 Indoor</option>
+        <option value="outdoor">🌲 Outdoor</option>
+      </select>
+      <select id="modeSelect">
+        <option value="auto">⚡ Auto VAD</option>
+        <option value="manual">👆 Tap 1.5s</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top: 10px;">
+      <button id="micBtn" class="primary" style="flex:1;">Pornește Microfonul</button>
+      <button id="exportBtn">📦 ZIP (<span id="totalSaved">0</span>)</button>
+      <button id="resetBtn" title="Șterge tot">🗑️</button>
+    </div>
+  </div>
+
+  <div id="promptCard" class="card prompt-box">
+    <div class="sub" id="progressLabel">0 / 0</div>
+    <div class="word" id="wordDisplay">START</div>
+    <div class="hint" id="styleDisplay">Apasă „Pornește Microfonul”</div>
+    <div class="sub" id="statusText">Fără filtre DSP • 16 kHz PCM WAV</div>
+    <div class="meter-wrap" style="margin-top:12px;">
+      <div class="meter-bar" id="meterBar"></div>
+    </div>
+  </div>
+
+  <div class="card stats" id="classCounters"></div>
+
+  <div class="row">
+    <button id="undoBtn" style="flex:1;" disabled>↩️ Refă ultimul</button>
+    <button id="playBtn" style="flex:1;" disabled>▶️ Ascultă ultimul</button>
+    <button id="skipBtn" style="flex:1;" disabled>⏭️ Sari</button>
+  </div>
+
+  <button id="recordBtn" class="big-btn primary" disabled>Ține / Apasă pt. înregistrare</button>
+
+<script>
+const COMMANDS = [
+  { label: "sezi", display: "ȘEZI", reps: 25 },
+  { label: "culcat", display: "CULCAT", reps: 25 },
+  { label: "pas", display: "PAS", reps: 25 },
+  { label: "bravo", display: "BRAVO", reps: 25 }
+];
+const STYLES = ["Normal", "Ferm / Scurt", "Entuziast / Lungit", "De la 50cm (mers)"];
+const HARD_NEGATIVES = [
+  "șase", "șapte", "vezi", "zece", "ieși", "ce zici", "așează",
+  "curat", "plecat", "călcat", "urcat", "mâncat", "încet",
+  "lasă", "glas", "ceas", "nas", "stai", "sus", "jos", "hai", "pa",
+  "vreau", "vrei", "vă rog", "gata", "bine", "foarte", "vino", "nu"
+];
+
+function buildQueue() {
+  const q = [];
+  for (const cmd of COMMANDS) {
+    for (let i = 0; i < cmd.reps; i++) {
+      q.push({ label: cmd.label, display: cmd.display, style: STYLES[i % STYLES.length], durationSec: 1.5, type: "speech" });
+    }
+  }
+  for (let i = 0; i < 30; i++) {
+    const w = HARD_NEGATIVES[i % HARD_NEGATIVES.length];
+    q.push({ label: "unknown", display: w.toUpperCase(), style: "Cuvânt capcană (normal)", durationSec: 1.5, type: "speech" });
+  }
+  q.sort(() => Math.random() - 0.5);
+  for (let i = 0; i < 6; i++) {
+    q.push({ label: "noise", display: "ZGOMOT FOND (8s)", style: "Nu vorbi: pași, respirație, foșnet, vânt", durationSec: 8.0, type: "noise" });
+  }
+  return q;
+}
+
+const DB_NAME = "AlfKWSCollectorDB";
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "id", autoIncrement: true });
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+async function saveClipDB(record) {
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("clips", "readwrite");
+    const req = tx.objectStore("clips").add(record);
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+async function deleteClipDB(id) {
+  const db = await openDB();
+  return new Promise((res) => {
+    const tx = db.transaction("clips", "readwrite");
+    tx.objectStore("clips").delete(id);
+    tx.oncomplete = () => res();
+  });
+}
+async function getAllClipsDB() {
+  const db = await openDB();
+  return new Promise((res) => {
+    const tx = db.transaction("clips", "readonly");
+    const req = tx.objectStore("clips").getAll();
+    req.onsuccess = () => res(req.result || []);
+  });
+}
+async function clearClipsDB() {
+  const db = await openDB();
+  return new Promise((res) => {
+    const tx = db.transaction("clips", "readwrite");
+    tx.objectStore("clips").clear();
+    tx.oncomplete = () => res();
+  });
+}
+
+async function resampleTo16kHz(float32Data, srcRate) {
+  if (srcRate === 16000) return float32Data;
+  const targetLen = Math.round(float32Data.length * 16000 / srcRate);
+  const offlineCtx = new OfflineAudioContext(1, targetLen, 16000);
+  const buf = offlineCtx.createBuffer(1, float32Data.length, srcRate);
+  buf.copyToChannel(float32Data, 0);
+  const src = offlineCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(offlineCtx.destination);
+  src.start(0);
+  const rendered = await offlineCtx.startRendering();
+  return rendered.getChannelData(0);
+}
+
+function encodeWAV16k(samples) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+const workletCode = `
+class CollectorProcessor extends AudioWorkletProcessor {
+  process(inputs) {
+    const ch = inputs[0]?.[0];
+    if (ch) this.port.postMessage(ch);
+    return true;
+  }
+}
+registerProcessor('collector-proc', CollectorProcessor);
+`;
+
+let audioCtx = null, micStream = null, wakeLock = null;
+let queue = buildQueue(), qIdx = 0;
+let lastSavedId = null, lastSavedFloat16k = null;
+let isMicActive = false;
+
+let hwRate = 48000;
+let preRollChunks = [];
+let maxPreRollSamples = 0, currentPreRollSamples = 0;
+let activeCapture = null;
+let vadCooldownUntil = 0;
+let noiseFloorRms = 0.008;
+
+const els = {
+  micBtn: document.getElementById("micBtn"),
+  exportBtn: document.getElementById("exportBtn"),
+  resetBtn: document.getElementById("resetBtn"),
+  totalSaved: document.getElementById("totalSaved"),
+  promptCard: document.getElementById("promptCard"),
+  progressLabel: document.getElementById("progressLabel"),
+  wordDisplay: document.getElementById("wordDisplay"),
+  styleDisplay: document.getElementById("styleDisplay"),
+  statusText: document.getElementById("statusText"),
+  meterBar: document.getElementById("meterBar"),
+  classCounters: document.getElementById("classCounters"),
+  undoBtn: document.getElementById("undoBtn"),
+  playBtn: document.getElementById("playBtn"),
+  skipBtn: document.getElementById("skipBtn"),
+  recordBtn: document.getElementById("recordBtn"),
+  speakerInput: document.getElementById("speakerInput"),
+  envSelect: document.getElementById("envSelect"),
+  modeSelect: document.getElementById("modeSelect")
+};
+
+async function refreshStats() {
+  const all = await getAllClipsDB();
+  els.totalSaved.textContent = all.length;
+  const counts = { sezi: 0, culcat: 0, pas: 0, bravo: 0, unknown: 0, noise: 0 };
+  for (const c of all) counts[c.label] = (counts[c.label] || 0) + 1;
+  els.classCounters.innerHTML = Object.entries(counts)
+    .map(([k, v]) => `<div class="stat-pill"><b>${k}</b>: ${v}</div>`).join("");
+}
+
+function renderPrompt() {
+  if (qIdx >= queue.length) {
+    els.wordDisplay.textContent = "GATA TURĂ!";
+    els.styleDisplay.textContent = "Schimbă Indoor/Outdoor sau descarcă ZIP-ul";
+    els.recordBtn.disabled = true;
+    return;
+  }
+  const item = queue[qIdx];
+  els.progressLabel.textContent = `Pasul ${qIdx + 1} din ${queue.length}`;
+  els.wordDisplay.textContent = item.display;
+  els.styleDisplay.textContent = item.style;
+  const isManual = els.modeSelect.value === "manual" || item.type === "noise";
+  els.recordBtn.disabled = !isMicActive || !isManual;
+  els.recordBtn.textContent = item.type === "noise"
+    ? "Apasă pt. 8 secunde Zgomot"
+    : (isManual ? "Apasă pt. Înregistrare (1.5s)" : "⚡ Vorbește direct (Auto VAD activ)");
+  els.promptCard.className = "card prompt-box" + (isMicActive && !isManual ? " listening" : "");
+}
+
+async function requestWakeLock() {
+  try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && isMicActive) requestWakeLock();
+});
+
+async function toggleMic() {
+  if (isMicActive) {
+    micStream?.getTracks().forEach(t => t.stop());
+    await audioCtx?.close();
+    wakeLock?.release();
+    isMicActive = false;
+    els.micBtn.textContent = "Pornește Microfonul";
+    els.micBtn.className = "primary";
+    els.statusText.textContent = "Microfon oprit (indicator portocaliu stins).";
+    els.skipBtn.disabled = true;
+    renderPrompt();
+    return;
+  }
+
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+    });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    await audioCtx.resume();
+    hwRate = audioCtx.sampleRate;
+    maxPreRollSamples = Math.floor(hwRate * 0.35);
+
+    const blobUrl = URL.createObjectURL(new Blob([workletCode], { type: "application/javascript" }));
+    await audioCtx.audioWorklet.addModule(blobUrl);
+    const src = audioCtx.createMediaStreamSource(micStream);
+    const worklet = new AudioWorkletNode(audioCtx, "collector-proc");
+    worklet.port.onmessage = (e) => onAudioChunk(e.data);
+    src.connect(worklet);
+
+    await requestWakeLock();
+    isMicActive = true;
+    vadCooldownUntil = performance.now() + 800;
+    els.micBtn.textContent = "⏹ Oprește Mic";
+    els.micBtn.className = "danger";
+    els.skipBtn.disabled = false;
+    els.statusText.textContent = `Activ (${hwRate} Hz → 16 kHz WAV)`;
+    renderPrompt();
+  } catch (err) {
+    alert("Eroare microfon (verifică că ești pe HTTPS): " + err.message);
+  }
+}
+
+function onAudioChunk(chunk) {
+  const copy = new Float32Array(chunk);
+  let sumSq = 0, peak = 0;
+  for (let i = 0; i < copy.length; i++) {
+    const a = Math.abs(copy[i]);
+    sumSq += a * a;
+    if (a > peak) peak = a;
+  }
+  const rms = Math.sqrt(sumSq / copy.length);
+  els.meterBar.style.width = Math.min(100, Math.sqrt(rms) * 260) + "%";
+  els.meterBar.style.background = peak > 0.98 ? "#ef4444" : "#22c55e";
+
+  const now = performance.now();
+  const item = queue[qIdx];
+  if (!item) return;
+
+  if (activeCapture) {
+    activeCapture.chunks.push(copy);
+    activeCapture.samples += copy.length;
+    if (peak > activeCapture.peak) activeCapture.peak = peak;
+
+    if (activeCapture.mode === "fixed") {
+      if (activeCapture.samples >= activeCapture.targetSamples) finalizeCapture();
+    } else if (activeCapture.mode === "vad") {
+      const thresh = Math.max(0.022, noiseFloorRms * 3.2);
+      if (rms > thresh) activeCapture.lastVoiceTime = now;
+      const elapsedMs = (activeCapture.samples / hwRate) * 1000;
+      if ((now - activeCapture.lastVoiceTime > 360 && elapsedMs > 550) || elapsedMs > 1850) {
+        finalizeCapture();
+      }
+    }
+    return;
+  }
+
+  noiseFloorRms = noiseFloorRms * 0.97 + rms * 0.03;
+
+  preRollChunks.push(copy);
+  currentPreRollSamples += copy.length;
+  while (currentPreRollSamples > maxPreRollSamples && preRollChunks.length > 1) {
+    currentPreRollSamples -= preRollChunks.shift().length;
+  }
+
+  if (els.modeSelect.value === "auto" && item.type === "speech" && now > vadCooldownUntil) {
+    const triggerThresh = Math.max(0.030, noiseFloorRms * 4.0);
+    if (rms > triggerThresh) {
+      activeCapture = {
+        mode: "vad",
+        chunks: [...preRollChunks],
+        samples: currentPreRollSamples,
+        peak,
+        lastVoiceTime: now,
+        item
+      };
+      els.promptCard.className = "card prompt-box capturing";
+      els.statusText.textContent = "🔴 Înregistrez cuvântul...";
+    }
+  }
+}
+
+function startManualCapture() {
+  const item = queue[qIdx];
+  if (!isMicActive || activeCapture || !item) return;
+  activeCapture = {
+    mode: "fixed",
+    chunks: item.type === "speech" ? [...preRollChunks] : [],
+    samples: item.type === "speech" ? currentPreRollSamples : 0,
+    targetSamples: Math.floor(hwRate * item.durationSec),
+    peak: 0,
+    item
+  };
+  els.promptCard.className = "card prompt-box capturing";
+  els.recordBtn.disabled = true;
+  els.statusText.textContent = `🔴 Înregistrez (${item.durationSec}s)...`;
+}
+
+async function finalizeCapture() {
+  const cap = activeCapture;
+  activeCapture = null;
+  vadCooldownUntil = performance.now() + 900;
+  preRollChunks = [];
+  currentPreRollSamples = 0;
+
+  const merged = new Float32Array(cap.samples);
+  let off = 0;
+  for (const c of cap.chunks) { merged.set(c, off); off += c.length; }
+
+  const pcm16k = await resampleTo16kHz(merged, hwRate);
+  const wavBlob = encodeWAV16k(pcm16k);
+  const speaker = (els.speakerInput.value || "user01").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  const env = els.envSelect.value;
+  const ts = Date.now();
+
+  const record = {
+    label: cap.item.label,
+    word: cap.item.display,
+    style: cap.item.style,
+    speaker,
+    env,
+    durationMs: Math.round((pcm16k.length / 16000) * 1000),
+    peak: Number(cap.peak.toFixed(3)),
+    filename: `${cap.item.label}/${speaker}_${env}_${ts}.wav`,
+    blob: wavBlob
+  };
+
+  lastSavedId = await saveClipDB(record);
+  lastSavedFloat16k = pcm16k;
+  els.undoBtn.disabled = false;
+  els.playBtn.disabled = false;
+
+  const clipWarn = cap.peak > 0.98 ? " ⚠️ CLIPPING (prea aproape!)" : "";
+  els.promptCard.className = "card prompt-box saved";
+  els.statusText.textContent = `✅ Salvat ${record.label} (${record.durationMs}ms)${clipWarn}`;
+
+  qIdx++;
+  await refreshStats();
+  setTimeout(() => renderPrompt(), 550);
+}
+
+els.micBtn.onclick = toggleMic;
+els.recordBtn.onclick = startManualCapture;
+els.modeSelect.onchange = renderPrompt;
+els.skipBtn.onclick = () => { qIdx++; renderPrompt(); };
+
+els.undoBtn.onclick = async () => {
+  if (!lastSavedId) return;
+  await deleteClipDB(lastSavedId);
+  lastSavedId = null;
+  if (qIdx > 0) qIdx--;
+  els.undoBtn.disabled = true;
+  els.statusText.textContent = "↩️ Ultimul clip a fost șters. Repetă!";
+  await refreshStats();
+  renderPrompt();
+};
+
+els.playBtn.onclick = () => {
+  if (!lastSavedFloat16k || !audioCtx) return;
+  vadCooldownUntil = performance.now() + 2200;
+  const buf = audioCtx.createBuffer(1, lastSavedFloat16k.length, 16000);
+  buf.copyToChannel(lastSavedFloat16k, 0);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(audioCtx.destination);
+  src.start();
+};
+
+els.exportBtn.onclick = async () => {
+  const clips = await getAllClipsDB();
+  if (!clips.length) return alert("Nu ai niciun clip salvat încă.");
+  els.exportBtn.disabled = true;
+  els.statusText.textContent = "📦 Construiesc arhiva ZIP...";
+  const zip = new JSZip();
+  const manifest = [];
+  for (const c of clips) {
+    zip.file(c.filename, c.blob);
+    manifest.push({ filename: c.filename, label: c.label, word: c.word, style: c.style, speaker: c.speaker, env: c.env, durationMs: c.durationMs, peak: c.peak });
+  }
+  zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+  const zipBlob = await zip.generateAsync({ type: "blob" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(zipBlob);
+  a.download = `alf_kws_raw_${new Date().toISOString().slice(0,10)}.zip`;
+  a.click();
+  els.exportBtn.disabled = false;
+  els.statusText.textContent = "✅ ZIP descărcat!";
+};
+
+els.resetBtn.onclick = async () => {
+  if (!confirm("Sigur ștergi toate înregistrările din memoria telefonului?")) return;
+  await clearClipsDB();
+  qIdx = 0;
+  queue = buildQueue();
+  lastSavedId = null;
+  await refreshStats();
+  renderPrompt();
+};
+
+refreshStats();
+</script>
+</body>
+</html>
