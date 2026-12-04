@@ -126,9 +126,9 @@ function RomanianArticle({
         <p>
           Tot de aceea am împărțit munca în două: toată analiza grea a filmării s-a făcut o singură
           dată pe laptopul meu și a strâns desenul, oasele și mersul într-un singur fișier mic cât o
-          poză (244 KB). Așa pagina se deschide aproape instantaneu pe orice telefon, fără să-ți
-          consume bateria sau traficul de date, cu prețul că pe site te poți juca doar cu Alf, fără
-          să poți încărca pe loc un filmuleț cu alt câine.
+          poză (244 KB). Pagina se deschide repede pe orice telefon și consumă puțină baterie, dar
+          asta înseamnă că pe site te poți juca doar cu Alf; nu există un buton în care să încarci pe
+          loc un filmuleț cu alt câine.
         </p>
       </section>
 
@@ -325,34 +325,36 @@ function RomanianArticle({
           </a>
           , așa că după ghidajul cu degetul am vrut să văd dacă poți lăsa telefonul pe masă și să îi
           vorbești tot pe românește: <em>„Pas”</em>, <em>„Stop”</em>, <em>„Șezi”</em>,{" "}
-          <em>„Culcat”</em> și <em>„Bravo”</em>. La prima vedere pare exagerat să antrenezi de la
-          zero un model propriu doar pentru cinci cuvinte, însă variantele gata făcute s-au lovit
-          fiecare de câte un zid pe mobil.
+          <em>„Culcat”</em> și <em>„Bravo”</em>. Sună exagerat să antrenezi un model propriu doar
+          pentru cinci cuvinte, dar am încercat pe rând variantele existente și niciuna nu se
+          potrivea pe telefon.
         </p>
         <p>
-          Dictarea obișnuită din browser e construită pentru propoziții lungi: așteaptă aproape o
+          Dictarea obișnuită din browser e gândită pentru propoziții întregi: așteaptă aproape o
           secundă de liniște ca să fie sigură că ai terminat de vorbit și încurcă des cuvinte scurte
           în română precum <em>„Șezi”</em> cu <em>„șase”</em> sau <em>„Pas”</em> cu <em>„azi”</em>.
-          Să trimit microfonul deschis al vizitatorilor către un server extern nu avea ce căuta
-          într-un proiect de joacă, iar modelele mari de transcriere rulate direct în pagină cer zeci
-          de megabytes descărcați pe telefon doar ca să deosebească cinci comenzi.
+          Nu am vrut nici să trimit microfonul deschis al oamenilor către un server extern pentru un
+          simplu joc, iar modelele mari de transcriere rulate direct în pagină cer zeci de megabytes
+          descărcați pe telefon doar ca să deosebească cinci comenzi.
         </p>
         <p>
           Așa că m-am înregistrat pe telefon rostind comenzile prin casă, am completat setul cu voci
-          sintetice în română și cu capcane care sună asemănător (<em>călcat</em>, <em>mâncat</em>,{" "}
-          <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>), și am antrenat un model mic de
-          592 KB care rulează direct în telefon, fără ca vreun sunet să plece pe internet. Ca Alf să
-          nu pară „surd” până termini cuvântul, ascultarea are doi pași: în primele zeci de
-          milisecunde de când îți aude vocea ciulește deja urechile, iar imediat ce ai terminat
-          cuvântul execută comanda.
+          sintetice în română și cu cuvinte apropiate ca sunet pe care să le ignore (
+          <em>călcat</em>, <em>mâncat</em>, <em>șase</em>, <em>lasă</em>, <em>tot</em>,{" "}
+          <em>opt</em>), și am antrenat un model mic de 592 KB care rulează local în telefon. Ca Alf
+          să reacționeze din clipa în care deschizi gura, ascultarea e împărțită în doi pași: în
+          primele ~30 de milisecunde de când îți simte vocea ciulește urechile, iar imediat ce
+          termini cuvântul face mișcarea.
         </p>
         <p>
-          L-am lăsat marcat ca <strong>Beta</strong> fiindcă vine și cu limite clare: motorul care
-          rulează modelul în browser adaugă câțiva megabytes (descărcați doar dacă apeși pe iconița
-          de microfon), zgomotul puternic sau vocile foarte diferite îl mai pot păcăli, iar
-          ferestrele interne din aplicații precum LinkedIn sau WhatsApp blochează microfonul pe
-          telefon până deschizi pagina direct în Safari sau Chrome. Tot codul, de la extracția
-          mișcării până la antrenarea vocii, este public pe{" "}
+          Am pus eticheta <strong>Beta</strong> lângă microfon pentru că partea asta e încă un
+          experiment cu destule colțuri. Motorul care rulează modelul adaugă câțiva megabytes
+          (descărcați doar dacă apeși pe microfon). Chiar la primele teste cu un prieten au ieșit la
+          iveală două surprize: linkul deschis direct în fereastra din WhatsApp sau LinkedIn nu are
+          voie să pornească microfonul pe iPhone până nu treci în Safari, iar cuvântul{" "}
+          <em>„Stop”</em> din vocile sintetice fusese citit cu accent englezesc și rata pronunția
+          noastră scurtă din română până am refăcut setul. Tot codul, de la extracția mișcării până
+          la antrenarea vocii, este public pe{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
             GitHub (akalfas/alf)
           </a>
@@ -422,7 +424,7 @@ function EnglishArticle({
       <section className="story-section">
         <h2>Why not just use an AI video generator?</h2>
         <p>
-          Today's AI video tools can animate a photo of your dog, yet you hit two walls right away:
+          Today's AI video tools can animate a photo of your dog, but you hit two limits right away:
           the way the legs move is invented from an average of thousands of other dogs (and on a
           less common breed like a Norwegian Elkhound, his features quickly start drifting toward a
           Husky or a wolf once he moves around), and what you get back is a fixed video clip you can
@@ -439,9 +441,9 @@ function EnglishArticle({
         <p>
           That also explains why the work is split in two halves: all the heavy video analysis ran
           once on my laptop and packed the drawing, the bones, and the walk into a single 244 KB
-          file, roughly the size of one photo. That way the page opens right away on any phone
-          without draining your battery or mobile data, at the cost that you can only play with Alf
-          here rather than uploading a clip of another dog on the spot.
+          file, roughly the size of one photo. The page opens quickly on a phone and goes easy on
+          battery, though the trade-off is that you can only play with Alf here; there is no button
+          to upload a clip of your own dog.
         </p>
       </section>
 
@@ -477,8 +479,8 @@ function EnglishArticle({
         </figure>
 
         <p>
-          That first version stepped in the right rhythm, yet looked nothing like my dog. Every leg
-          segment rotated on its own, leaving gaps at the shoulder and hip like a jointed wooden
+          That first version stepped in the right rhythm, but he looked nothing like my dog. Every
+          leg segment rotated on its own, leaving gaps at the shoulder and hip like a jointed wooden
           toy.
         </p>
       </section>
@@ -486,10 +488,10 @@ function EnglishArticle({
       <section className="story-section">
         <h2>2. One continuous outline, like a sleeve over an arm</h2>
         <p>
-          So the line of his chest and back would flow without cuts at the joints, I threw out the
-          separate cutout pieces. Instead, I drew one continuous ink outline and built a hidden
-          24-bone skeleton inside it. As each bone moves, it pulls the nearby ink line along with
-          it, much like a coat sleeve bends naturally with your arm.
+          To keep the line of his chest and back unbroken across the joints, I replaced the separate
+          cutout pieces with a single continuous ink outline over a hidden 24-bone skeleton. As each
+          bone moves, it pulls the nearby ink line along with it, much like a coat sleeve bends
+          naturally with your arm.
         </p>
 
         <figure className="story-media-card">
@@ -558,7 +560,7 @@ function EnglishArticle({
         <p>
           At the same stage I also simplified the palette. Early on I had tinted the far-side legs a
           darker beige, worried all four legs would tangle together otherwise. In a still screenshot
-          that extra tint helps a bit, yet in motion a plain black-and-white drawing looked much
+          that extra tint helps a bit, though in motion a plain black-and-white drawing looked much
           cleaner because your eye tells the legs apart from the alternating rhythm of his stride.
         </p>
       </section>
@@ -637,31 +639,34 @@ function EnglishArticle({
           , so after finger luring I wanted to see if you could set your phone down and speak those
           same words to him on the web: <em>"Pas"</em> (walk), <em>"Stop"</em>, <em>"Șezi"</em>{" "}
           (sit), <em>"Culcat"</em> (lie down), and <em>"Bravo"</em>. Training a custom voice model
-          from scratch just to catch five words sounds over-the-top at first glance, yet every
-          ready-made shortcut hit a wall on mobile browsers.
+          for five words sounds excessive, so I tried the existing browser options first and ran
+          into a problem with each one on a phone.
         </p>
         <p>
-          Built-in browser dictation is made for full sentences: it waits nearly a full second of
-          silence to be sure you stopped talking and regularly turns short Romanian words like{" "}
+          Built-in browser dictation is made for full sentences: it waits nearly a second of silence
+          to be sure you finished talking and regularly turns short Romanian words like{" "}
           <em>"Șezi"</em> or <em>"Pas"</em> into <em>"șase"</em> or <em>"azi"</em>. Streaming an
-          open microphone to an external server felt wrong for a playful public page, and running a
-          general-purpose speech model in the browser asks mobile visitors to download 40+ MB just
-          to tell five words apart.
+          open microphone to a remote server felt wrong for a small public toy, and running a
+          general-purpose speech model in the page asks mobile visitors to download 40+ MB just to
+          tell five words apart.
         </p>
         <p>
           So I recorded myself saying the commands at home on my phone, mixed in synthetic Romanian
-          voices plus close-sounding decoy words to ignore (<em>călcat</em>, <em>mâncat</em>,{" "}
+          voices plus close-sounding words to ignore (<em>călcat</em>, <em>mâncat</em>,{" "}
           <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>), and trained a 592 KB model that
-          runs right on the phone with zero audio leaving the device. To keep Alf responsive,
-          listening happens in two steps: within ~30 ms of hearing your voice start, his ears
-          already perk up, and right after you finish the word he carries out the command.
+          runs on the phone itself so microphone audio stays on your device. Listening happens in
+          two steps: within ~30 ms of picking up your voice, Alf perks his ears, and right after you
+          finish the word he carries out the command.
         </p>
         <p>
-          I marked the microphone button <strong>Beta</strong> because the trade-offs are real: the
-          browser engine that runs the model adds a few megabytes (downloaded only if you tap the
-          mic icon), street wind or unfamiliar accents can still trip it up, and embedded in-app
-          browsers inside LinkedIn or WhatsApp block microphone access on phones until you open the
-          page in Safari or Chrome. All the code, from motion tracking to voice training, is open on{" "}
+          The microphone button carries a <strong>Beta</strong> tag because this part still has
+          rough edges. The browser engine that runs the model adds a few megabytes (downloaded only
+          when you tap the mic icon). Even the first test with a friend turned up two surprises:
+          opening the link inside WhatsApp or LinkedIn's in-app browser blocks microphone access on
+          an iPhone until you jump over to Safari, and the synthetic voices had read{" "}
+          <em>"Stop"</em> with an English vowel that missed his crisp Romanian pronunciation until I
+          regenerated the training clips. All the code, from motion tracking to voice training, is
+          open on{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
             GitHub (akalfas/alf)
           </a>
