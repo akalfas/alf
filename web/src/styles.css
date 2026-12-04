@@ -202,6 +202,18 @@ body {
   animation: micSpin 0.72s linear infinite;
 }
 
+.mic-spinner.is-large-spinner {
+  width: 26px;
+  height: 26px;
+  border-width: 2.6px;
+}
+
+.centered-stage-popup.is-loading-card {
+  width: min(calc(100% - 2.5rem), 300px);
+  padding: 1rem 1.15rem;
+  gap: 0.65rem;
+}
+
 @keyframes micSpin {
   to {
     transform: rotate(360deg);

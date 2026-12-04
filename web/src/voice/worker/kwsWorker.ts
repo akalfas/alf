@@ -58,10 +58,15 @@ export interface WorkerConfigMessage {
   cooldownMs?: number;
 }
 
+export interface WorkerResetMessage {
+  type: "RESET_STATE";
+}
+
 export type MainToWorkerMessage =
   | WorkerInitMessage
   | WorkerInferMessage
-  | WorkerConfigMessage;
+  | WorkerConfigMessage
+  | WorkerResetMessage;
 
 export interface WorkerReadyMessage {
   type: "READY";
@@ -308,6 +313,12 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
       if (typeof msg.commandThreshold === "number") commandThreshold = msg.commandThreshold;
       if (typeof msg.unknownMaxProb === "number") unknownMaxProb = msg.unknownMaxProb;
       if (typeof msg.cooldownMs === "number") cooldownMs = msg.cooldownMs;
+    } else if (msg.type === "RESET_STATE") {
+      prevProbs1.fill(0);
+      prevProbs2.fill(0);
+      histFrames = 0;
+      lastCommandFiredAt.fill(0);
+      busy = false;
     }
   } catch (err) {
     const errMsg: WorkerErrorMessage = {

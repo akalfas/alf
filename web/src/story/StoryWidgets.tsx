@@ -329,6 +329,7 @@ export function LiveAlfEmbed({
   const [activeCmd, setActiveCmd] = useState<CommandId>("sezi");
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceNeedsResumeTap, setVoiceNeedsResumeTap] = useState(false);
   const [voiceHeardCmd, setVoiceHeardCmd] = useState<
     "pas" | "stop" | "sezi" | "culcat" | "bravo" | null
   >(null);
@@ -423,8 +424,22 @@ export function LiveAlfEmbed({
       eng?.setVoiceCaptureContext(false, null);
       await voice.stop();
       setVoiceActive(false);
+      setVoiceNeedsResumeTap(false);
       setVoiceHeardCmd(null);
       return;
+    }
+
+    if (voice.needsGestureResume) {
+      const ok = await voice.resumeAfterPermission();
+      if (ok) {
+        lastVoiceActivityMsRef.current = performance.now();
+        eng?.setVoiceCaptureContext(true, voice.audioContext);
+        eng?.dismissOnboarding();
+        eng?.triggerAttentionReflex(1.0);
+        setVoiceNeedsResumeTap(false);
+        setVoiceActive(true);
+        return;
+      }
     }
 
     if (isEmbeddedInAppBrowser()) {
@@ -432,10 +447,16 @@ export function LiveAlfEmbed({
       return;
     }
 
+    setVoiceNeedsResumeTap(false);
     setVoiceLoading(true);
     eng?.setVoiceCaptureContext(true, null);
     try {
-      await voice.start();
+      const status = await voice.start();
+      if (status === "needs-gesture") {
+        setVoiceNeedsResumeTap(true);
+        setVoiceActive(false);
+        return;
+      }
       lastVoiceActivityMsRef.current = performance.now();
       eng?.setVoiceCaptureContext(true, voice.audioContext);
       eng?.dismissOnboarding();
@@ -444,6 +465,7 @@ export function LiveAlfEmbed({
     } catch (err) {
       eng?.setVoiceCaptureContext(false, null);
       setVoiceActive(false);
+      setVoiceNeedsResumeTap(false);
       if (err instanceof MicPermissionBlockedError) {
         setShowBrowserBreakout(true);
       } else {
@@ -656,9 +678,59 @@ export function LiveAlfEmbed({
                   </div>
                 )}
 
+                {voiceLoading && (
+                  <div
+                    className="centered-stage-popup is-loading-card"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className="mic-spinner is-large-spinner" aria-hidden="true" />
+                    <div className="centered-popup-text">
+                      <strong>
+                        {isEn ? "Preparing microphone…" : "Pregătesc microfonul…"}
+                      </strong>
+                      <span>
+                        {isEn
+                          ? "Loading voice model and checking audio signal."
+                          : "Pornesc motorul vocal și verific semnalul audio."}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {voiceNeedsResumeTap && !voiceLoading && !voiceActive && (
+                  <div
+                    className="centered-stage-popup"
+                    role="dialog"
+                    aria-label={isEn ? "Start listening" : "Activează ascultarea"}
+                  >
+                    <div className="centered-popup-text">
+                      <strong>
+                        {isEn ? "Microphone is ready" : "Microfonul este pregătit"}
+                      </strong>
+                      <span>
+                        {isEn
+                          ? 'Tap below to start listening in Romanian ("Pas", "Stop", "Șezi", "Culcat", "Bravo").'
+                          : "Apasă mai jos ca să pornești ascultarea în română."}
+                      </span>
+                    </div>
+                    <div className="centered-popup-actions">
+                      <button
+                        type="button"
+                        data-voice-trigger="true"
+                        className="advisor-dismiss-btn is-forest"
+                        onClick={() => void handleToggleVoice()}
+                      >
+                        {isEn ? "Start listening" : "Începe ascultarea"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {showBrowserBreakout && (() => {
-                  const targetUrl = `${window.location.origin}${window.location.pathname}`;
-                  const breakout = buildExternalBrowserBreakoutUrl(targetUrl);
+                  const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+                  const freshUrl = `${cleanUrl}?open=${Date.now().toString(36)}`;
+                  const breakout = buildExternalBrowserBreakoutUrl(freshUrl);
                   return (
                     <div
                       className="centered-stage-popup"
@@ -692,7 +764,7 @@ export function LiveAlfEmbed({
                           type="button"
                           className="popup-secondary-btn"
                           onClick={() => {
-                            void navigator.clipboard?.writeText(targetUrl).then(() => {
+                            void navigator.clipboard?.writeText(cleanUrl).then(() => {
                               setCopiedLink(true);
                               window.setTimeout(() => setCopiedLink(false), 2000);
                             });

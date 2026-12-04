@@ -123,6 +123,7 @@ export function App() {
   const [portraitBannerDismissed, setPortraitBannerDismissed] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceNeedsResumeTap, setVoiceNeedsResumeTap] = useState(false);
   const [voiceHeardCmd, setVoiceHeardCmd] = useState<
     "pas" | "stop" | "sezi" | "culcat" | "bravo" | null
   >(null);
@@ -131,6 +132,13 @@ export function App() {
     isEmbeddedInAppBrowser()
   );
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Strip cache-busting `?open=...` handoff param cleanly so Safari's URL bar stays pure
+  useEffect(() => {
+    if (window.location.search.includes("open=")) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   // Automatically detect mobile portrait orientation to recommend rotating to landscape
   useEffect(() => {
@@ -285,8 +293,22 @@ export function App() {
       eng?.setVoiceCaptureContext(false, null);
       await voice.stop();
       setVoiceActive(false);
+      setVoiceNeedsResumeTap(false);
       setVoiceHeardCmd(null);
       return;
+    }
+
+    if (voice.needsGestureResume) {
+      const ok = await voice.resumeAfterPermission();
+      if (ok) {
+        lastVoiceActivityMsRef.current = performance.now();
+        eng?.setVoiceCaptureContext(true, voice.audioContext);
+        eng?.dismissOnboarding();
+        eng?.triggerAttentionReflex(1.0);
+        setVoiceNeedsResumeTap(false);
+        setVoiceActive(true);
+        return;
+      }
     }
 
     // Proactively intercept known embedded WebViews (LinkedIn, WhatsApp, Instagram)
@@ -296,11 +318,17 @@ export function App() {
       return;
     }
 
+    setVoiceNeedsResumeTap(false);
     setVoiceLoading(true);
     // Close any playback-only AudioContext and set "play-and-record" synchronously BEFORE getUserMedia!
     eng?.setVoiceCaptureContext(true, null);
     try {
-      await voice.start();
+      const status = await voice.start();
+      if (status === "needs-gesture") {
+        setVoiceNeedsResumeTap(true);
+        setVoiceActive(false);
+        return;
+      }
       lastVoiceActivityMsRef.current = performance.now();
       eng?.setVoiceCaptureContext(true, voice.audioContext);
       eng?.dismissOnboarding();
@@ -309,6 +337,7 @@ export function App() {
     } catch (err) {
       eng?.setVoiceCaptureContext(false, null);
       setVoiceActive(false);
+      setVoiceNeedsResumeTap(false);
       if (err instanceof MicPermissionBlockedError) {
         setShowBrowserBreakout(true);
       } else {
@@ -839,9 +868,50 @@ export function App() {
                 </div>
               )}
 
+              {voiceLoading && (
+                <div
+                  className="centered-stage-popup is-loading-card"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className="mic-spinner is-large-spinner" aria-hidden="true" />
+                  <div className="centered-popup-text">
+                    <strong>Pregătesc microfonul…</strong>
+                    <span>Pornesc motorul vocal și verific semnalul audio.</span>
+                  </div>
+                </div>
+              )}
+
+              {voiceNeedsResumeTap && !voiceLoading && !voiceActive && (
+                <div
+                  className="centered-stage-popup"
+                  role="dialog"
+                  aria-label="Activează ascultarea"
+                >
+                  <div className="centered-popup-text">
+                    <strong>Microfonul este pregătit</strong>
+                    <span>
+                      Apasă mai jos ca să pornești ascultarea pentru „Pas”, „Stop”, „Șezi”,
+                      „Culcat” și „Bravo”.
+                    </span>
+                  </div>
+                  <div className="centered-popup-actions">
+                    <button
+                      type="button"
+                      data-voice-trigger="true"
+                      className="advisor-dismiss-btn is-forest"
+                      onClick={() => void handleToggleVoice()}
+                    >
+                      Începe ascultarea
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {showBrowserBreakout && (() => {
-                const targetUrl = `${window.location.origin}${window.location.pathname}`;
-                const breakout = buildExternalBrowserBreakoutUrl(targetUrl);
+                const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+                const freshUrl = `${cleanUrl}?open=${Date.now().toString(36)}`;
+                const breakout = buildExternalBrowserBreakoutUrl(freshUrl);
                 return (
                   <div
                     className="centered-stage-popup"
@@ -865,7 +935,7 @@ export function App() {
                         type="button"
                         className="popup-secondary-btn"
                         onClick={() => {
-                          void navigator.clipboard?.writeText(targetUrl).then(() => {
+                          void navigator.clipboard?.writeText(cleanUrl).then(() => {
                             setCopiedLink(true);
                             window.setTimeout(() => setCopiedLink(false), 2000);
                           });
@@ -913,6 +983,7 @@ export function App() {
                 !portraitBannerDismissed &&
                 !voiceActive &&
                 !voiceLoading &&
+                !voiceNeedsResumeTap &&
                 !showBrowserBreakout && (
                 <div className="landscape-advisor" role="status">
                   <svg

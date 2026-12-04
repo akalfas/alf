@@ -162,8 +162,11 @@ export class AlfVoiceEngine {
 
   private active = false;
   private starting = false;
+  private awaitingGestureResume = false;
   private workerReady = false;
   private warmupMs = 0;
+  private meterFramesReceived = 0;
+  private maxPeakSinceStart = 0;
   private lastProbs: Record<KwsClassName, number> = { ...ZERO_PROBS };
   private lastDspMs = 0;
   private lastOrtMs = 0;
@@ -205,6 +208,10 @@ export class AlfVoiceEngine {
 
   get isStarting(): boolean {
     return this.starting;
+  }
+
+  get needsGestureResume(): boolean {
+    return this.awaitingGestureResume;
   }
 
   get workerWarmupMs(): number {
@@ -250,6 +257,7 @@ export class AlfVoiceEngine {
           return;
         }
         if (msg.type === "ERROR") {
+          this.workerReadyPromise = null;
           for (const cb of this.errorListeners) cb(msg.message);
           reject(new Error(msg.message));
           return;
@@ -277,6 +285,13 @@ export class AlfVoiceEngine {
 
       worker.onerror = (err) => {
         const text = err.message || "KWS Web Worker failed to initialize";
+        this.workerReadyPromise = null;
+        try {
+          worker.terminate();
+        } catch {
+          // Ignore
+        }
+        this.worker = null;
         for (const cb of this.errorListeners) cb(text);
         reject(new Error(text));
       };
@@ -296,11 +311,93 @@ export class AlfVoiceEngine {
     return this.workerReadyPromise;
   }
 
+  private teardownAudioGraphOnly(): void {
+    if (this.keepAliveGain) {
+      try {
+        this.keepAliveGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.keepAliveGain = null;
+    }
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+      try {
+        this.workletNode.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.workletNode = null;
+    }
+    if (this.sourceNode) {
+      try {
+        this.sourceNode.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.sourceNode = null;
+    }
+    if (this.workletBlobUrl) {
+      URL.revokeObjectURL(this.workletBlobUrl);
+      this.workletBlobUrl = null;
+    }
+    if (this.audioCtx) {
+      try {
+        void this.audioCtx.close().catch(() => {});
+      } catch {
+        // Ignore
+      }
+      this.audioCtx = null;
+    }
+  }
+
+  /**
+   * Completes activation on a fresh user tap if iOS Safari kept AudioContext suspended
+   * across a multi-second first-time "Allow Microphone" system dialog.
+   */
+  async resumeAfterPermission(): Promise<boolean> {
+    if (!this.audioCtx) return false;
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession) {
+      try {
+        navAny.audioSession.type = "play-and-record";
+      } catch {
+        // Ignore
+      }
+    }
+    try {
+      await Promise.race([
+        this.audioCtx.resume(),
+        new Promise<void>((r) => setTimeout(r, 400)),
+      ]);
+    } catch {
+      // Ignore
+    }
+    const isRunning = (this.audioCtx.state as string) === "running";
+    if (isRunning) {
+      this.awaitingGestureResume = false;
+      this.active = true;
+      window.addEventListener("touchstart", this.handleGestureKeepAlive, { passive: true });
+      window.addEventListener("click", this.handleGestureKeepAlive, { passive: true });
+      this.emitTelemetry();
+    }
+    return isRunning;
+  }
+
   /**
    * Must be invoked inside a synchronous user gesture (`click` / `touchend`) on iOS Safari.
+   * Returns `"running"` when live non-zero microphone samples are verified flowing, or
+   * `"needs-gesture"` if iOS's permission modal left WebAudio waiting for 1 post-dialog tap.
    */
-  async start(): Promise<void> {
-    if (this.active || this.starting) return;
+  async start(): Promise<"running" | "needs-gesture"> {
+    if (this.active) return "running";
+    if (this.starting) return "running";
+
+    if (this.awaitingGestureResume && this.audioCtx && this.stream) {
+      const ok = await this.resumeAfterPermission();
+      if (ok) return "running";
+      await this.stop();
+    }
 
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error(
@@ -309,11 +406,13 @@ export class AlfVoiceEngine {
     }
 
     this.starting = true;
+    const startTs = performance.now();
+    const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
     // 1. Kick off Worker WASM initialization in parallel
     const workerPromise = this.ensureWorkerInitialized();
 
-    // 2. Switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE AudioContext & getUserMedia()
+    // 2. Switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE getUserMedia()
     const navAny = navigator as unknown as { audioSession?: { type: string } };
     const assertPlayAndRecord = () => {
       if (!navAny.audioSession) return;
@@ -329,71 +428,73 @@ export class AlfVoiceEngine {
     };
     assertPlayAndRecord();
 
-    // 3. Create AND user-gesture-unlock AudioContext SYNCHRONOUSLY before awaiting getUserMedia()!
-    // Without synchronous gesture activation here, WebKit leaves a post-await AudioContext pending
-    // until the user touches the screen a second time.
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx({ latencyHint: "interactive" });
-    this.audioCtx = ctx;
 
+    // 3. Synchronously bless document-level WebAudio activation inside the click gesture,
+    // then dispose this pre-permission context once getUserMedia resolves so our real
+    // capture AudioContext binds cleanly to the post-permission hardware input route!
+    let gestureUnlockCtx: AudioContext | null = null;
     try {
-      const unlockBuf = ctx.createBuffer(1, 1, 22050);
-      const unlockSrc = ctx.createBufferSource();
+      gestureUnlockCtx = new AudioCtx({ latencyHint: "interactive" });
+      const unlockBuf = gestureUnlockCtx.createBuffer(1, 1, 22050);
+      const unlockSrc = gestureUnlockCtx.createBufferSource();
       unlockSrc.buffer = unlockBuf;
-      unlockSrc.connect(ctx.destination);
+      unlockSrc.connect(gestureUnlockCtx.destination);
       unlockSrc.start(0);
+      void gestureUnlockCtx.resume().catch(() => {});
     } catch {
-      // Ignore if buffer warmup is unsupported
+      // Ignore if buffer warmup fails
     }
-    void ctx.resume().catch(() => {});
 
-    const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-    const resumeBounded = async (maxAttempts = 4): Promise<void> => {
+    const requestMicStream = () =>
+      navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 1,
+        },
+      });
+
+    // 4. Trigger getUserMedia synchronously on the same user-gesture tick
+    const streamPromise = requestMicStream();
+
+    const resumeBounded = async (ctx: AudioContext, maxAttempts = 4): Promise<void> => {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if ((ctx.state as string) === "running") return;
         assertPlayAndRecord();
-        await Promise.race([ctx.resume().catch(() => {}), waitMs(260)]);
+        await Promise.race([ctx.resume().catch(() => {}), waitMs(220)]);
         if ((ctx.state as string) === "running") return;
         if (attempt + 1 < maxAttempts) {
-          await waitMs(90);
+          await waitMs(80);
         }
       }
     };
 
-    // 4. Trigger getUserMedia synchronously on the same user-gesture tick
-    const streamPromise = navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 1,
-      },
-    });
+    const mountCaptureGraph = async (activeStream: MediaStream): Promise<AudioContext> => {
+      this.teardownAudioGraphOnly();
+      this.meterFramesReceived = 0;
+      this.maxPeakSinceStart = 0;
 
-    try {
-      const stream = await streamPromise;
-      this.stream = stream;
-
-      // Re-assert play-and-record and resume after iOS's "Allow Microphone" system dialog closes
       assertPlayAndRecord();
+      const ctx = new AudioCtx({ latencyHint: "interactive" });
+      this.audioCtx = ctx;
 
       ctx.onstatechange = () => {
-        if (this.active && this.audioCtx && this.audioCtx.state !== "running") {
+        if (this.active && this.audioCtx && (this.audioCtx.state as string) !== "running") {
           assertPlayAndRecord();
           void this.audioCtx.resume().catch(() => {});
         }
       };
 
-      await resumeBounded(4);
+      await resumeBounded(ctx, 3);
 
       this.workletBlobUrl = createAlfWorkletBlobUrl();
       await ctx.audioWorklet.addModule(this.workletBlobUrl);
 
-      const source = ctx.createMediaStreamSource(stream);
-      // Keep numberOfOutputs: 1 routed through a 0-gain sink to ctx.destination so WebKit
-      // never culls or suspends the AudioWorklet graph during hands-free idle!
+      const source = ctx.createMediaStreamSource(activeStream);
       const worklet = new AudioWorkletNode(ctx, "alf-kws-audio-processor", {
         numberOfInputs: 1,
         numberOfOutputs: 1,
@@ -411,25 +512,99 @@ export class AlfVoiceEngine {
       worklet.connect(silentGain);
       silentGain.connect(ctx.destination);
 
-      await resumeBounded(4);
+      await resumeBounded(ctx, 3);
 
       this.sourceNode = source;
       this.workletNode = worklet;
       this.keepAliveGain = silentGain;
+      return ctx;
+    };
 
-      // Wait until the ONNX WASM model is 100% ready before reporting the mic as listening!
-      await Promise.all([workerPromise, this.acquireWakeLock()]);
+    const waitForLiveSamples = async (maxWaitMs: number): Promise<boolean> => {
+      const deadline = performance.now() + maxWaitMs;
+      while (performance.now() < deadline) {
+        if (
+          this.audioCtx &&
+          (this.audioCtx.state as string) === "running" &&
+          this.meterFramesReceived >= 2 &&
+          this.maxPeakSinceStart > 0
+        ) {
+          return true;
+        }
+        await waitMs(40);
+      }
+      return Boolean(
+        this.audioCtx &&
+          (this.audioCtx.state as string) === "running" &&
+          this.meterFramesReceived >= 1 &&
+          this.maxPeakSinceStart > 0
+      );
+    };
 
-      if ((ctx.state as string) !== "running") {
-        await resumeBounded(3);
+    try {
+      const stream = await streamPromise;
+      this.stream = stream;
+
+      if (gestureUnlockCtx) {
+        try {
+          await gestureUnlockCtx.close();
+        } catch {
+          // Ignore
+        }
+        gestureUnlockCtx = null;
       }
 
+      const [ctx] = await Promise.all([
+        mountCaptureGraph(stream),
+        workerPromise,
+        this.acquireWakeLock(),
+      ]);
+
+      if (this.worker) {
+        this.worker.postMessage({ type: "RESET_STATE" } satisfies MainToWorkerMessage);
+      }
+
+      // Verify actual non-zero hardware ADC samples are flowing through AudioWorklet!
+      let verified = await waitForLiveSamples(450);
+
+      // Self-Heal #1: If AudioContext is "running" yet MediaStreamAudioSourceNode outputs all zeros
+      // (WebKit cross-app / post-permission handshake bug), rebuild the audio graph once!
+      if (!verified && (ctx.state as string) === "running") {
+        await waitMs(150);
+        const track = this.stream.getAudioTracks()[0];
+        if (!track || track.readyState !== "live" || track.muted) {
+          this.stream.getTracks().forEach((t) => t.stop());
+          this.stream = await requestMicStream();
+        }
+        await mountCaptureGraph(this.stream);
+        verified = await waitForLiveSamples(420);
+      }
+
+      // Ensure spinner stays visible for at least 360 ms so user gets clear visual feedback
+      const elapsed = performance.now() - startTs;
+      if (elapsed < 360) {
+        await waitMs(360 - elapsed);
+      }
+
+      // Self-Heal #2: If iOS Safari kept AudioContext suspended across a long "Allow" prompt,
+      // signal the UI to present a 1-tap synchronous resume button rather than faking "Ascult"!
+      if (!this.audioCtx || (this.audioCtx.state as string) !== "running") {
+        this.awaitingGestureResume = true;
+        this.active = false;
+        return "needs-gesture";
+      }
+
+      this.awaitingGestureResume = false;
       this.active = true;
       window.addEventListener("touchstart", this.handleGestureKeepAlive, { passive: true });
       window.addEventListener("click", this.handleGestureKeepAlive, { passive: true });
 
       this.emitTelemetry();
+      return "running";
     } catch (err) {
+      if (gestureUnlockCtx) {
+        void gestureUnlockCtx.close().catch(() => {});
+      }
       await this.stop();
       throw toVoiceEngineError(err);
     } finally {
@@ -440,57 +615,18 @@ export class AlfVoiceEngine {
   /** Explicitly stop mic tracks, close AudioContext, and release Screen Wake Lock. */
   async stop(): Promise<void> {
     this.active = false;
+    this.awaitingGestureResume = false;
     if (typeof window !== "undefined") {
       window.removeEventListener("touchstart", this.handleGestureKeepAlive);
       window.removeEventListener("click", this.handleGestureKeepAlive);
     }
 
-    if (this.keepAliveGain) {
-      try {
-        this.keepAliveGain.disconnect();
-      } catch {
-        // Ignore
-      }
-      this.keepAliveGain = null;
-    }
-
-    if (this.workletNode) {
-      this.workletNode.port.onmessage = null;
-      try {
-        this.workletNode.disconnect();
-      } catch {
-        // Ignore
-      }
-      this.workletNode = null;
-    }
-
-    if (this.sourceNode) {
-      try {
-        this.sourceNode.disconnect();
-      } catch {
-        // Ignore
-      }
-      this.sourceNode = null;
-    }
-
-    if (this.workletBlobUrl) {
-      URL.revokeObjectURL(this.workletBlobUrl);
-      this.workletBlobUrl = null;
-    }
+    this.teardownAudioGraphOnly();
 
     // Mandatory on iOS Safari to extinguish the orange Dynamic Island mic indicator!
     if (this.stream) {
       this.stream.getTracks().forEach((track) => track.stop());
       this.stream = null;
-    }
-
-    if (this.audioCtx) {
-      try {
-        await this.audioCtx.close();
-      } catch {
-        // Ignore
-      }
-      this.audioCtx = null;
     }
 
     await this.releaseWakeLock();
@@ -573,6 +709,10 @@ export class AlfVoiceEngine {
 
   private handleWorkletMessage(msg: WorkletToMainMessage): void {
     if (msg.type === "AUDIO_METER") {
+      this.meterFramesReceived++;
+      if (msg.peak > this.maxPeakSinceStart) {
+        this.maxPeakSinceStart = msg.peak;
+      }
       this.lastRms = msg.rms;
       this.lastPeak = msg.peak;
       this.lastNoiseFloor = msg.noiseFloor;
