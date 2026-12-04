@@ -18,7 +18,7 @@ import { StoryPage } from "./story/StoryPage";
 import { StoryLang } from "./story/StoryWidgets";
 import {
   AlfVoiceEngine,
-  buildExternalBrowserBreakoutUrl,
+  copyUrlToClipboard,
   isEmbeddedInAppBrowser,
   MicPermissionBlockedError,
   VoiceCommandEvent,
@@ -133,11 +133,13 @@ export function App() {
   );
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Strip cache-busting `?open=...` handoff param cleanly so Safari's URL bar stays pure
+  // Inside embedded in-app browsers (LinkedIn, WhatsApp), attempt clipboard copy upfront on load
   useEffect(() => {
-    if (window.location.search.includes("open=")) {
-      window.history.replaceState({}, "", window.location.pathname);
-    }
+    if (!isEmbeddedInAppBrowser()) return;
+    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+    void copyUrlToClipboard(cleanUrl).then((ok) => {
+      if (ok) setCopiedLink(true);
+    });
   }, []);
 
   // Automatically detect mobile portrait orientation to recommend rotating to landscape
@@ -311,9 +313,13 @@ export function App() {
       }
     }
 
-    // Proactively intercept known embedded WebViews (LinkedIn, WhatsApp, Instagram)
-    // before triggering a broken getUserMedia prompt!
+    // Proactively intercept known embedded WebViews (LinkedIn, WhatsApp, Instagram):
+    // copy the clean URL straight to clipboard on this user tap and show instructions!
     if (isEmbeddedInAppBrowser()) {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      void copyUrlToClipboard(cleanUrl).then((ok) => {
+        if (ok) setCopiedLink(true);
+      });
       setShowBrowserBreakout(true);
       return;
     }
@@ -339,6 +345,10 @@ export function App() {
       setVoiceActive(false);
       setVoiceNeedsResumeTap(false);
       if (err instanceof MicPermissionBlockedError) {
+        const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+        void copyUrlToClipboard(cleanUrl).then((ok) => {
+          if (ok) setCopiedLink(true);
+        });
         setShowBrowserBreakout(true);
       } else {
         setVoiceError(err instanceof Error ? err.message : String(err));
@@ -910,45 +920,46 @@ export function App() {
 
               {showBrowserBreakout && (() => {
                 const cleanUrl = `${window.location.origin}${window.location.pathname}`;
-                const freshUrl = `${cleanUrl}?open=${Date.now().toString(36)}`;
-                const breakout = buildExternalBrowserBreakoutUrl(freshUrl);
+                const shortHost = window.location.host + (window.location.pathname === "/" ? "" : window.location.pathname);
                 return (
                   <div
                     className="centered-stage-popup"
                     role="dialog"
                     aria-modal="true"
-                    aria-label="Deschide în browser"
+                    aria-label="Deschide într-un browser nou"
                   >
                     <div className="centered-popup-text">
-                      <strong>Deschide în {breakout.browserLabel}</strong>
+                      <strong>
+                        {copiedLink
+                          ? "Am pus linkul în clipboard!"
+                          : "Deschide linkul într-un browser nou"}
+                      </strong>
                       <span>
-                        Ești în fereastra internă din aplicație (LinkedIn / WhatsApp), unde
-                        microfonul este blocat. Pentru comenzile vocale și tot ecranul liber,
-                        mută-te în {breakout.browserLabel}.
+                        {copiedLink
+                          ? `Fereastra internă din LinkedIn / WhatsApp blochează microfonul. Deschide te rog Safari sau Chrome și dă Paste la ${shortHost}.`
+                          : `Fereastra internă din LinkedIn / WhatsApp blochează microfonul. Apasă mai jos ca să-ți copiem ${shortHost} în clipboard, apoi deschide-l într-un browser nou.`}
                       </span>
                     </div>
                     <div className="centered-popup-actions">
-                      <a href={breakout.href} className="advisor-dismiss-btn popup-link-btn">
-                        Deschide în {breakout.browserLabel} →
-                      </a>
                       <button
                         type="button"
-                        className="popup-secondary-btn"
+                        className={`advisor-dismiss-btn popup-link-btn${copiedLink ? " is-forest" : ""}`}
                         onClick={() => {
-                          void navigator.clipboard?.writeText(cleanUrl).then(() => {
-                            setCopiedLink(true);
-                            window.setTimeout(() => setCopiedLink(false), 2000);
+                          void copyUrlToClipboard(cleanUrl).then((ok) => {
+                            if (ok) setCopiedLink(true);
                           });
                         }}
                       >
-                        {copiedLink ? "Link copiat!" : "Copiază linkul"}
+                        {copiedLink
+                          ? `✓ Copiat în clipboard (${shortHost})`
+                          : `Copiază linkul (${shortHost})`}
                       </button>
                       <button
                         type="button"
                         className="popup-secondary-btn"
                         onClick={() => setShowBrowserBreakout(false)}
                       >
-                        Continuă fără voce
+                        Continuă aici fără voce
                       </button>
                     </div>
                   </div>

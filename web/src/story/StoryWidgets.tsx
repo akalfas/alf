@@ -8,7 +8,7 @@ import {
 import { AlfInteractiveEngine, CommandId, RawRigBundle } from "../engine/alfEngine";
 import {
   AlfVoiceEngine,
-  buildExternalBrowserBreakoutUrl,
+  copyUrlToClipboard,
   isEmbeddedInAppBrowser,
   MicPermissionBlockedError,
   VoiceCommandEvent,
@@ -443,6 +443,10 @@ export function LiveAlfEmbed({
     }
 
     if (isEmbeddedInAppBrowser()) {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      void copyUrlToClipboard(cleanUrl).then((ok) => {
+        if (ok) setCopiedLink(true);
+      });
       setShowBrowserBreakout(true);
       return;
     }
@@ -467,6 +471,10 @@ export function LiveAlfEmbed({
       setVoiceActive(false);
       setVoiceNeedsResumeTap(false);
       if (err instanceof MicPermissionBlockedError) {
+        const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+        void copyUrlToClipboard(cleanUrl).then((ok) => {
+          if (ok) setCopiedLink(true);
+        });
         setShowBrowserBreakout(true);
       } else {
         setVoiceError(err instanceof Error ? err.message : String(err));
@@ -729,54 +737,55 @@ export function LiveAlfEmbed({
 
                 {showBrowserBreakout && (() => {
                   const cleanUrl = `${window.location.origin}${window.location.pathname}`;
-                  const freshUrl = `${cleanUrl}?open=${Date.now().toString(36)}`;
-                  const breakout = buildExternalBrowserBreakoutUrl(freshUrl);
+                  const shortHost =
+                    window.location.host +
+                    (window.location.pathname === "/" ? "" : window.location.pathname);
                   return (
                     <div
                       className="centered-stage-popup"
                       role="dialog"
                       aria-modal="true"
                       aria-label={
-                        isEn
-                          ? "Open in browser for microphone access"
-                          : "Deschide în browser pentru microfon"
+                        isEn ? "Open in a new browser" : "Deschide într-un browser nou"
                       }
                     >
                       <div className="centered-popup-text">
                         <strong>
-                          {isEn
-                            ? `Open in ${breakout.browserLabel} for voice`
-                            : `Deschide în ${breakout.browserLabel} pentru voce`}
+                          {copiedLink
+                            ? isEn
+                              ? "Link copied to clipboard!"
+                              : "Am pus linkul în clipboard!"
+                            : isEn
+                              ? "Open this link in a new browser"
+                              : "Deschide linkul într-un browser nou"}
                         </strong>
                         <span>
-                          {isEn
-                            ? `LinkedIn and WhatsApp in-app browsers block microphone access on mobile (make sure Microphone is allowed in ${breakout.browserLabel}).`
-                            : `Fereastra internă din LinkedIn sau WhatsApp nu dă acces paginilor web la microfon (și asigură-te că ai permis Microfonul în ${breakout.browserLabel}).`}
+                          {copiedLink
+                            ? isEn
+                              ? `LinkedIn and WhatsApp in-app browsers block microphone access. Please open Safari or Chrome and paste ${shortHost}.`
+                              : `Fereastra internă din LinkedIn / WhatsApp blochează microfonul. Deschide te rog un browser nou (Safari sau Chrome) și dă Paste la ${shortHost}.`
+                            : isEn
+                              ? `LinkedIn and WhatsApp in-app browsers block microphone access. Tap below to copy ${shortHost}, then open it in Safari or Chrome.`
+                              : `Fereastra internă din LinkedIn / WhatsApp blochează microfonul. Apasă mai jos ca să copiem ${shortHost} în clipboard, apoi deschide-l într-un browser nou.`}
                         </span>
                       </div>
                       <div className="centered-popup-actions">
-                        <a href={breakout.href} className="advisor-dismiss-btn popup-link-btn">
-                          {isEn
-                            ? `Open in ${breakout.browserLabel} →`
-                            : `Deschide în ${breakout.browserLabel} →`}
-                        </a>
                         <button
                           type="button"
-                          className="popup-secondary-btn"
+                          className={`advisor-dismiss-btn popup-link-btn${copiedLink ? " is-forest" : ""}`}
                           onClick={() => {
-                            void navigator.clipboard?.writeText(cleanUrl).then(() => {
-                              setCopiedLink(true);
-                              window.setTimeout(() => setCopiedLink(false), 2000);
+                            void copyUrlToClipboard(cleanUrl).then((ok) => {
+                              if (ok) setCopiedLink(true);
                             });
                           }}
                         >
                           {copiedLink
                             ? isEn
-                              ? "Link copied!"
-                              : "Link copiat!"
+                              ? `✓ Copied (${shortHost})`
+                              : `✓ Copiat în clipboard (${shortHost})`
                             : isEn
-                              ? "Copy link"
-                              : "Copiază linkul"}
+                              ? `Copy link (${shortHost})`
+                              : `Copiază linkul (${shortHost})`}
                         </button>
                         <button
                           type="button"

@@ -86,38 +86,42 @@ export function isEmbeddedInAppBrowser(): boolean {
 }
 
 /**
- * Builds an OS-native breakout link (`x-safari-https://` on iOS 17+, `intent://` on Android)
- * so users opening Alf inside LinkedIn or Instagram can jump straight to Safari/Chrome in 1 tap.
+ * Copies a clean URL to the system clipboard inside embedded WebViews (LinkedIn, WhatsApp, Instagram).
+ * Executes synchronous `execCommand("copy")` first before awaiting `navigator.clipboard.writeText`
+ * so iOS WKWebView never loses the transient user-gesture token.
  */
-export function buildExternalBrowserBreakoutUrl(targetHttpsUrl: string): {
-  href: string;
-  browserLabel: string;
-} {
-  if (typeof navigator === "undefined") {
-    return { href: targetHttpsUrl, browserLabel: "browser" };
-  }
-  const ua = navigator.userAgent || "";
-  const isIOS = /iPhone|iPad|iPod/i.test(ua);
-  const isAndroid = /Android/i.test(ua);
-
-  if (isIOS) {
-    const match = ua.match(/OS (\d+)_/);
-    const major = match ? parseInt(match[1], 10) : 17;
-    if (major >= 17 && /^https?:\/\//.test(targetHttpsUrl)) {
-      return { href: `x-safari-${targetHttpsUrl}`, browserLabel: "Safari" };
+export async function copyUrlToClipboard(url: string): Promise<boolean> {
+  let syncCopied = false;
+  if (typeof document !== "undefined") {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "0";
+      ta.style.left = "0";
+      ta.style.width = "1px";
+      ta.style.height = "1px";
+      ta.style.opacity = "0.001";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, url.length);
+      syncCopied = document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch {
+      syncCopied = false;
     }
-    return { href: `com-apple-mobilesafari-tab:${targetHttpsUrl}`, browserLabel: "Safari" };
   }
-
-  if (isAndroid && targetHttpsUrl.startsWith("https://")) {
-    const withoutScheme = targetHttpsUrl.replace(/^https:\/\//, "");
-    return {
-      href: `intent://${withoutScheme}#Intent;scheme=https;package=com.android.chrome;end`,
-      browserLabel: "Chrome",
-    };
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch {
+      return syncCopied;
+    }
   }
-
-  return { href: targetHttpsUrl, browserLabel: "Safari / Chrome" };
+  return syncCopied;
 }
 
 export class MicPermissionBlockedError extends Error {
