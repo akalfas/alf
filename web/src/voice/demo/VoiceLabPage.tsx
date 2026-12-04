@@ -222,11 +222,13 @@ export default function VoiceLabPage({
       return;
     }
 
+    alfEngineRef.current?.setVoiceCaptureContext(true, null);
     try {
       await voice.start();
       alfEngineRef.current?.setVoiceCaptureContext(true, voice.audioContext);
       setMicActive(true);
     } catch (err) {
+      alfEngineRef.current?.setVoiceCaptureContext(false, null);
       setMicActive(false);
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
@@ -300,6 +302,7 @@ export default function VoiceLabPage({
           <div className="voice-lab-mic-row">
             <button
               type="button"
+              data-voice-trigger="true"
               className={`voice-mic-btn${micActive ? " is-recording" : ""}`}
               onClick={handleToggleMic}
             >

@@ -267,6 +267,8 @@ export function App() {
     }
 
     setVoiceLoading(true);
+    // Lock audioSession into "play-and-record" synchronously BEFORE awaiting getUserMedia!
+    eng?.setVoiceCaptureContext(true, null);
     try {
       await voice.start();
       eng?.setVoiceCaptureContext(true, voice.audioContext);
@@ -274,6 +276,7 @@ export function App() {
       eng?.triggerAttentionReflex(1.0);
       setVoiceActive(true);
     } catch (err) {
+      eng?.setVoiceCaptureContext(false, null);
       setVoiceActive(false);
       setVoiceError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -625,6 +628,7 @@ export function App() {
 
           <button
             type="button"
+            data-voice-trigger="true"
             className={`top-pill-btn${voiceActive ? " is-active-pill" : ""}`}
             onClick={() => void handleToggleVoice()}
             title="Pornește/oprește comenzile vocale hands-free (Șezi, Culcat, Pas, Bravo)"
@@ -683,6 +687,7 @@ export function App() {
 
               <button
                 type="button"
+                data-voice-trigger="true"
                 className={`minimal-mic-btn${voiceActive ? " is-listening" : ""}`}
                 onClick={() => void handleToggleVoice()}
                 aria-label={voiceActive ? "Oprește microfonul" : "Pornește comenzile vocale"}

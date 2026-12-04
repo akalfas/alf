@@ -69,6 +69,20 @@ export class TactileFeedback {
 
     const onTrustedGesture = (ev: Event) => {
       if (!this.enabled) return;
+      // If the user is tapping a microphone trigger button, switch to "play-and-record"
+      // immediately on touchstart so WebKit never enters "playback"-only mode before getUserMedia!
+      const targetEl = ev.target instanceof Element ? ev.target : null;
+      if (targetEl?.closest("[data-voice-trigger]")) {
+        const navAny = navigator as unknown as { audioSession?: { type: string } };
+        if (navAny.audioSession) {
+          try {
+            navAny.audioSession.type = "play-and-record";
+          } catch {
+            // Ignore
+          }
+        }
+        return;
+      }
       this.ensureAudioUnlocked();
       // WebKit also allows triggering the native Taptic switch on touchend / click!
       if (ev.type === "touchend" || ev.type === "click") {
@@ -87,6 +101,14 @@ export class TactileFeedback {
    */
   setVoiceCaptureMode(active: boolean, sharedCtx: AudioContext | null = null): void {
     this.voiceCaptureActive = active;
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession) {
+      try {
+        navAny.audioSession.type = active ? "play-and-record" : "playback";
+      } catch {
+        // Ignore
+      }
+    }
     if (active && sharedCtx) {
       if (this.audioCtx && this.ownsAudioCtx && this.audioCtx !== sharedCtx) {
         void this.audioCtx.close().catch(() => {});

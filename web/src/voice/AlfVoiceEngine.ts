@@ -227,7 +227,22 @@ export class AlfVoiceEngine {
       );
     }
 
-    // 1. Trigger getUserMedia synchronously on the very first turn of the user gesture!
+    // 1. MUST switch iOS 17+/18+ navigator.audioSession to "play-and-record" BEFORE calling
+    // getUserMedia(), otherwise WebKit throws "AudioSession category is not compatible with audio capture."
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession) {
+      try {
+        navAny.audioSession.type = "play-and-record";
+      } catch {
+        try {
+          navAny.audioSession.type = "auto";
+        } catch {
+          // Ignore on unsupported browsers
+        }
+      }
+    }
+
+    // 2. Trigger getUserMedia synchronously on the user gesture turn while audioSession is "play-and-record"
     const streamPromise = navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -236,16 +251,6 @@ export class AlfVoiceEngine {
         channelCount: 1,
       },
     });
-
-    // 2. Configure iOS 17+ audioSession for simultaneous low-latency capture + WebAudio feedback
-    const navAny = navigator as unknown as { audioSession?: { type: string } };
-    if (navAny.audioSession) {
-      try {
-        navAny.audioSession.type = "play-and-record";
-      } catch {
-        // Ignore on unsupported browsers
-      }
-    }
 
     // 3. Create and resume the unified AudioContext right inside the user gesture turn
     const AudioCtx =
