@@ -470,6 +470,22 @@ export class AlfInteractiveEngine {
     this.haptics.cueCommand(Boolean(customStartPx));
   }
 
+  /**
+   * Stage 1 (<50 ms) acoustic orienting reflex: perks Alf's ears forward and gently
+   * sways his tail/ruff as soon as human voice onset is detected in the AudioWorklet.
+   */
+  triggerAttentionReflex(intensity = 1.0): void {
+    const clamped = Math.max(0.4, Math.min(1.8, intensity));
+    this.earSpring.vel += 44 * clamped;
+    this.ruffSpring.vel -= 18 * clamped;
+    this.tailSpring.vel += 22 * clamped;
+  }
+
+  /** Shares the active microphone `AudioContext` with `TactileFeedback` on iOS Safari. */
+  setVoiceCaptureContext(active: boolean, sharedCtx: AudioContext | null = null): void {
+    this.haptics.setVoiceCaptureMode(active, sharedCtx);
+  }
+
   private hitTestAlf(px: number, py: number): boolean {
     const [x1, y1, x2, y2] = this.lastAlfBoundsPx;
     return px >= x1 && px <= x2 && py >= y1 && py <= y2;

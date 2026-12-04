@@ -1,4 +1,12 @@
-import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  PointerEvent as ReactPointerEvent,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AlfInteractiveEngine,
   CommandId,
@@ -41,6 +49,19 @@ function isStoryPath(pathname: string): boolean {
   return clean === "/povestea" || clean === "/story";
 }
 
+function isVoiceLabPath(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, "").toLowerCase();
+  return clean === "/voice-lab" || clean === "/voice";
+}
+
+function detectInitialView(): "stage" | "story" | "voice" {
+  if (isVoiceLabPath(window.location.pathname)) return "voice";
+  if (isStoryPath(window.location.pathname)) return "story";
+  return "stage";
+}
+
+const VoiceLabPage = lazy(() => import("./voice/demo/VoiceLabPage"));
+
 function detectStoryLangFromLocation(): StoryLang {
   const params = new URLSearchParams(window.location.search);
   const qLang = params.get("lang")?.toLowerCase();
@@ -55,9 +76,7 @@ export function App() {
   const frameBoxRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AlfInteractiveEngine | null>(null);
 
-  const [view, setView] = useState<"stage" | "story">(() =>
-    isStoryPath(window.location.pathname) ? "story" : "stage"
-  );
+  const [view, setView] = useState<"stage" | "story" | "voice">(detectInitialView);
   const [storyLang, setStoryLang] = useState<StoryLang>(detectStoryLangFromLocation);
   const [bundleData, setBundleData] = useState<RawRigBundle | null>(null);
   const [ready, setReady] = useState(false);
@@ -108,7 +127,7 @@ export function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setView(isStoryPath(window.location.pathname) ? "story" : "stage");
+      setView(detectInitialView());
       setStoryLang(detectStoryLangFromLocation());
     };
     window.addEventListener("popstate", onPopState);
@@ -116,9 +135,16 @@ export function App() {
   }, []);
 
   const navigateTo = useCallback(
-    (target: "stage" | "story", explicitLang?: StoryLang) => {
+    (target: "stage" | "story" | "voice", explicitLang?: StoryLang) => {
       const nextLang = explicitLang ?? storyLang;
-      const nextUrl = target === "story" ? (nextLang === "en" ? "/story" : "/povestea") : "/";
+      const nextUrl =
+        target === "voice"
+          ? "/voice-lab"
+          : target === "story"
+            ? nextLang === "en"
+              ? "/story"
+              : "/povestea"
+            : "/";
       if (window.location.pathname !== nextUrl) {
         window.history.pushState({}, "", nextUrl);
       }
@@ -316,6 +342,14 @@ export function App() {
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
   }, [ready, view]);
+
+  if (view === "voice") {
+    return (
+      <Suspense fallback={<div className="story-shell" />}>
+        <VoiceLabPage bundle={bundleData} onOpenStage={() => navigateTo("stage")} />
+      </Suspense>
+    );
+  }
 
   if (view === "story") {
     return (

@@ -1,0 +1,276 @@
+/**
+ * Stage 2 Web Worker running single-threaded `onnxruntime-web` WASM SIMD128 inference
+ * on 750 ms right-aligned `[1, 40, 73]` Log-Mel windows every 35 ms.
+ */
+
+import * as ort from "onnxruntime-web/wasm";
+import { LogMelExtractor, MelFilterbankConfig } from "../dsp/logMel";
+import type { ProsodySummary } from "../worklet/alfAudioWorklet";
+
+export type KwsClassName = "sezi" | "culcat" | "pas" | "bravo" | "unknown" | "noise";
+
+export const KWS_CLASSES: readonly KwsClassName[] = [
+  "sezi",
+  "culcat",
+  "pas",
+  "bravo",
+  "unknown",
+  "noise",
+] as const;
+
+export type KwsCommandName = "sezi" | "culcat" | "pas" | "bravo";
+
+export interface WorkerInitMessage {
+  type: "INIT";
+  modelUrl: string;
+  filterbankUrl: string;
+  wasmPaths: string;
+  commandThreshold?: number;
+  unknownMaxProb?: number;
+  cooldownMs?: number;
+}
+
+export interface WorkerInferMessage {
+  type: "INFER_WINDOW";
+  samples: Float32Array;
+  isActiveSpeech: boolean;
+  prosody: ProsodySummary;
+  bypassSmoothing?: boolean;
+}
+
+export interface WorkerConfigMessage {
+  type: "UPDATE_CONFIG";
+  commandThreshold?: number;
+  unknownMaxProb?: number;
+  cooldownMs?: number;
+}
+
+export type MainToWorkerMessage =
+  | WorkerInitMessage
+  | WorkerInferMessage
+  | WorkerConfigMessage;
+
+export interface WorkerReadyMessage {
+  type: "READY";
+  warmupMs: number;
+}
+
+export interface WorkerFrameResultMessage {
+  type: "FRAME_RESULT";
+  probs: Record<KwsClassName, number>;
+  rawProbs: Record<KwsClassName, number>;
+  dspMs: number;
+  ortMs: number;
+  totalMs: number;
+  isActiveSpeech: boolean;
+}
+
+export interface WorkerCommandDetectedMessage {
+  type: "COMMAND_DETECTED";
+  command: KwsCommandName;
+  confidence: number;
+  probs: Record<KwsClassName, number>;
+  prosody: ProsodySummary;
+  totalMs: number;
+}
+
+export interface WorkerErrorMessage {
+  type: "ERROR";
+  message: string;
+}
+
+export type WorkerToMainMessage =
+  | WorkerReadyMessage
+  | WorkerFrameResultMessage
+  | WorkerCommandDetectedMessage
+  | WorkerErrorMessage;
+
+let session: ort.InferenceSession | null = null;
+let extractor: LogMelExtractor | null = null;
+let melScratch: Float32Array | null = null;
+let melTensor: ort.Tensor | null = null;
+
+let commandThreshold = 0.85;
+let unknownMaxProb = 0.30;
+let cooldownMs = 650;
+
+const prevProbs = new Float32Array(6);
+let hasPrevFrame = false;
+const lastCommandFiredAt = new Float64Array(4);
+let busy = false;
+
+function softmaxInto(logits: ArrayLike<number>, out: Float32Array): void {
+  let maxVal = -Infinity;
+  for (let i = 0; i < 6; i++) {
+    if (logits[i] > maxVal) maxVal = logits[i];
+  }
+  let sum = 0.0;
+  for (let i = 0; i < 6; i++) {
+    const e = Math.exp(logits[i] - maxVal);
+    out[i] = e;
+    sum += e;
+  }
+  const inv = 1.0 / Math.max(sum, 1e-12);
+  for (let i = 0; i < 6; i++) {
+    out[i] *= inv;
+  }
+}
+
+function toProbRecord(arr: Float32Array): Record<KwsClassName, number> {
+  return {
+    sezi: arr[0],
+    culcat: arr[1],
+    pas: arr[2],
+    bravo: arr[3],
+    unknown: arr[4],
+    noise: arr[5],
+  };
+}
+
+const currProbs = new Float32Array(6);
+const smoothedProbs = new Float32Array(6);
+
+async function handleInit(msg: WorkerInitMessage): Promise<void> {
+  if (typeof msg.commandThreshold === "number") commandThreshold = msg.commandThreshold;
+  if (typeof msg.unknownMaxProb === "number") unknownMaxProb = msg.unknownMaxProb;
+  if (typeof msg.cooldownMs === "number") cooldownMs = msg.cooldownMs;
+
+  ort.env.wasm.wasmPaths = msg.wasmPaths;
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.simd = true;
+
+  const [fbRes, modelRes] = await Promise.all([
+    fetch(msg.filterbankUrl),
+    fetch(msg.modelUrl),
+  ]);
+  if (!fbRes.ok) throw new Error(`Failed to fetch filterbank: HTTP ${fbRes.status}`);
+  if (!modelRes.ok) throw new Error(`Failed to fetch ONNX model: HTTP ${modelRes.status}`);
+
+  const fbConfig = (await fbRes.json()) as MelFilterbankConfig;
+  const modelBytes = new Uint8Array(await modelRes.arrayBuffer());
+
+  extractor = new LogMelExtractor(fbConfig);
+  melScratch = new Float32Array(fbConfig.n_mels * fbConfig.num_frames);
+  melTensor = new ort.Tensor("float32", melScratch, [
+    1,
+    fbConfig.n_mels,
+    fbConfig.num_frames,
+  ]);
+
+  const t0 = performance.now();
+  session = await ort.InferenceSession.create(modelBytes, {
+    executionProviders: ["wasm"],
+    graphOptimizationLevel: "all",
+  });
+
+  // Warm up WASM SIMD kernels once so the first spoken command has zero JIT spike
+  extractor.extractInto(new Float32Array(fbConfig.window_samples), melScratch);
+  await session.run({ log_mel: melTensor });
+  const warmupMs = Number((performance.now() - t0).toFixed(1));
+
+  const ready: WorkerReadyMessage = { type: "READY", warmupMs };
+  self.postMessage(ready);
+}
+
+async function handleInfer(msg: WorkerInferMessage): Promise<void> {
+  if (!session || !extractor || !melScratch || !melTensor) return;
+  if (busy && !msg.bypassSmoothing) return; // Drop frame if previous inference is still running
+  busy = true;
+
+  try {
+    const t0 = performance.now();
+    extractor.extractInto(msg.samples, melScratch);
+    const tDsp = performance.now();
+    const outputs = await session.run({ log_mel: melTensor });
+    const tDone = performance.now();
+
+    const logits = outputs.logits.data as Float32Array;
+    softmaxInto(logits, currProbs);
+
+    if (msg.bypassSmoothing) {
+      smoothedProbs.set(currProbs);
+    } else if (!msg.isActiveSpeech) {
+      hasPrevFrame = false;
+      smoothedProbs.set(currProbs);
+    } else if (!hasPrevFrame) {
+      prevProbs.set(currProbs);
+      smoothedProbs.set(currProbs);
+      hasPrevFrame = true;
+    } else {
+      // 2-frame moving average across consecutive 35 ms windows
+      for (let i = 0; i < 6; i++) {
+        smoothedProbs[i] = 0.5 * (prevProbs[i] + currProbs[i]);
+        prevProbs[i] = currProbs[i];
+      }
+    }
+
+    const dspMs = Number((tDsp - t0).toFixed(2));
+    const ortMs = Number((tDone - tDsp).toFixed(2));
+    const totalMs = Number((tDone - t0).toFixed(2));
+    const probsObj = toProbRecord(smoothedProbs);
+
+    const frameMsg: WorkerFrameResultMessage = {
+      type: "FRAME_RESULT",
+      probs: probsObj,
+      rawProbs: toProbRecord(currProbs),
+      dspMs,
+      ortMs,
+      totalMs,
+      isActiveSpeech: msg.isActiveSpeech,
+    };
+    self.postMessage(frameMsg);
+
+    // Check command detection on classes 0..3 when speech/hangover is active
+    if (msg.isActiveSpeech || msg.bypassSmoothing) {
+      let bestIdx = 0;
+      let bestProb = smoothedProbs[0];
+      for (let c = 1; c < 4; c++) {
+        if (smoothedProbs[c] > bestProb) {
+          bestProb = smoothedProbs[c];
+          bestIdx = c;
+        }
+      }
+
+      const now = performance.now();
+      if (
+        bestProb >= commandThreshold &&
+        smoothedProbs[4] < unknownMaxProb &&
+        now - lastCommandFiredAt[bestIdx] >= cooldownMs
+      ) {
+        lastCommandFiredAt[bestIdx] = now;
+        const cmdMsg: WorkerCommandDetectedMessage = {
+          type: "COMMAND_DETECTED",
+          command: KWS_CLASSES[bestIdx] as KwsCommandName,
+          confidence: Number(bestProb.toFixed(4)),
+          probs: probsObj,
+          prosody: msg.prosody,
+          totalMs,
+        };
+        self.postMessage(cmdMsg);
+      }
+    }
+  } finally {
+    busy = false;
+  }
+}
+
+self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
+  const msg = event.data;
+  try {
+    if (msg.type === "INIT") {
+      await handleInit(msg);
+    } else if (msg.type === "INFER_WINDOW") {
+      await handleInfer(msg);
+    } else if (msg.type === "UPDATE_CONFIG") {
+      if (typeof msg.commandThreshold === "number") commandThreshold = msg.commandThreshold;
+      if (typeof msg.unknownMaxProb === "number") unknownMaxProb = msg.unknownMaxProb;
+      if (typeof msg.cooldownMs === "number") cooldownMs = msg.cooldownMs;
+    }
+  } catch (err) {
+    const errMsg: WorkerErrorMessage = {
+      type: "ERROR",
+      message: err instanceof Error ? err.message : String(err),
+    };
+    self.postMessage(errMsg);
+  }
+};
