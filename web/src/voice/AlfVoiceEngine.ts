@@ -76,27 +76,77 @@ const ZERO_PROBS: Record<KwsClassName, number> = {
   noise: 1,
 };
 
-function formatFriendlyMicError(err: unknown): string {
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
-  const isInAppWebView =
-    /WhatsApp|LinkedInApp|Instagram|FBAN|FBAV|Line\/|MicroMessenger|TikTok/i.test(ua) ||
-    (/iPhone|iPad|iPod/i.test(ua) && !/Safari/i.test(ua));
+export function isEmbeddedInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return (
+    /LinkedInApp|WhatsApp|Instagram|FBAN|FBAV|Line\/|MicroMessenger|TikTok/i.test(ua) ||
+    (/iPhone|iPad|iPod/i.test(ua) && !/Safari/i.test(ua))
+  );
+}
 
+/**
+ * Builds an OS-native breakout link (`x-safari-https://` on iOS 17+, `intent://` on Android)
+ * so users opening Alf inside LinkedIn or Instagram can jump straight to Safari/Chrome in 1 tap.
+ */
+export function buildExternalBrowserBreakoutUrl(targetHttpsUrl: string): {
+  href: string;
+  browserLabel: string;
+} {
+  if (typeof navigator === "undefined") {
+    return { href: targetHttpsUrl, browserLabel: "browser" };
+  }
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+
+  if (isIOS) {
+    const match = ua.match(/OS (\d+)_/);
+    const major = match ? parseInt(match[1], 10) : 17;
+    if (major >= 17 && /^https?:\/\//.test(targetHttpsUrl)) {
+      return { href: `x-safari-${targetHttpsUrl}`, browserLabel: "Safari" };
+    }
+    return { href: `com-apple-mobilesafari-tab:${targetHttpsUrl}`, browserLabel: "Safari" };
+  }
+
+  if (isAndroid && targetHttpsUrl.startsWith("https://")) {
+    const withoutScheme = targetHttpsUrl.replace(/^https:\/\//, "");
+    return {
+      href: `intent://${withoutScheme}#Intent;scheme=https;package=com.android.chrome;end`,
+      browserLabel: "Chrome",
+    };
+  }
+
+  return { href: targetHttpsUrl, browserLabel: "Safari / Chrome" };
+}
+
+export class MicPermissionBlockedError extends Error {
+  readonly isBlocked = true;
+  constructor(message: string) {
+    super(message);
+    this.name = "MicPermissionBlockedError";
+  }
+}
+
+function toVoiceEngineError(err: unknown): Error {
   const name = err instanceof DOMException ? err.name : (err as { name?: string })?.name ?? "";
   const msg = err instanceof Error ? err.message : String(err);
 
-  if (name === "NotAllowedError" || name === "SecurityError" || /not allowed by the user agent/i.test(msg)) {
-    if (isInAppWebView) {
-      return "Browserul intern din aplicație (WhatsApp / LinkedIn) blochează microfonul pe iPhone. Deschide linkul direct în Safari (apasă ⋯ sau Share sus → Open in Safari).";
-    }
-    return "Accesul la microfon a fost oprit în această fereastră. Dacă ai deschis linkul din WhatsApp/LinkedIn, deschide-l direct în Safari (sau permite Microfonul din setările paginii).";
+  if (
+    name === "NotAllowedError" ||
+    name === "SecurityError" ||
+    /not allowed by the user agent/i.test(msg)
+  ) {
+    return new MicPermissionBlockedError(
+      "Browserele interne din aplicații (LinkedIn, WhatsApp) nu permit accesul la microfon pe telefon."
+    );
   }
 
   if (name === "NotFoundError") {
-    return "Nu am găsit niciun microfon disponibil pe acest dispozitiv.";
+    return new Error("Nu am găsit niciun microfon disponibil pe acest dispozitiv.");
   }
 
-  return msg;
+  return new Error(msg);
 }
 
 export class AlfVoiceEngine {
@@ -130,8 +180,8 @@ export class AlfVoiceEngine {
 
   constructor(options: AlfVoiceEngineOptions = {}) {
     this.options = {
-      modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-tudor",
-      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-tudor",
+      modelUrl: options.modelUrl ?? "/models/alf_kws_ro.onnx?v=20261204-beta",
+      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-beta",
       wasmPaths: options.wasmPaths ?? "/ort/",
       commandThreshold: options.commandThreshold ?? 0.84,
       unknownMaxProb: options.unknownMaxProb ?? 0.30,
@@ -328,7 +378,7 @@ export class AlfVoiceEngine {
       this.emitTelemetry();
     } catch (err) {
       await this.stop();
-      throw new Error(formatFriendlyMicError(err));
+      throw toVoiceEngineError(err);
     }
   }
 

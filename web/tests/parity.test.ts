@@ -59,7 +59,7 @@ describe("Python <-> TypeScript Log-Mel & ONNX Runtime Web WASM Parity", () => {
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.simd = true;
 
-    const onnxBytes = readFileSync(resolve(modelsDir, "alf_kws_4cmd.onnx"));
+    const onnxBytes = readFileSync(resolve(modelsDir, "alf_kws_ro.onnx"));
     const session = await ort.InferenceSession.create(onnxBytes, {
       executionProviders: ["wasm"],
       graphOptimizationLevel: "all",

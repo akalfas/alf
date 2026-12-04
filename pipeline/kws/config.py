@@ -16,7 +16,7 @@ WEB_DIR = REPO_ROOT / "web"
 WEB_MODELS_DIR = WEB_DIR / "public" / "models"
 WEB_FIXTURES_DIR = WEB_DIR / "tests" / "fixtures"
 
-ONNX_FILENAME = "alf_kws_4cmd.onnx"
+ONNX_FILENAME = "alf_kws_ro.onnx"
 FILTERBANK_FILENAME = "mel_filterbank.json"
 PARITY_FIXTURE_FILENAME = "parity_fixture.json"
 

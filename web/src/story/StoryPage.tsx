@@ -306,18 +306,49 @@ function RomanianArticle({
       </section>
 
       <section className="story-section">
-        <h2>6. Poteca nordică și ce urmează</h2>
+        <h2>6. Poteca nordică</h2>
         <p>
-          La final l-am scos pe Alf din fundalul gol într-un decor de potecă nordică, desenat cu
-          linii mai subțiri ca el să rămână mereu în prim-plan: munți și brazi care curg în ritmuri
-          diferite în depărtare, codobaturi care își iau zborul când se apropie (făcându-i urechile
-          să ciulească), iarbă care se îndoaie sub pași și fluturi care vin curioși în jurul
-          degetului tău dacă ții mâna pe ecran.
+          După ce mișcarea a fost gata, l-am scos pe Alf din fundalul gol într-un decor de potecă
+          nordică, desenat cu linii mai subțiri ca el să rămână mereu în prim-plan: munți și brazi
+          care curg în ritmuri diferite în depărtare, codobaturi care își iau zborul când se apropie
+          (făcându-i urechile să ciulească), iarbă care se îndoaie sub pași și fluturi care vin
+          curioși în jurul degetului tău dacă ții mâna pe ecran.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>7. Al doilea experiment (Beta): comenzi vocale în română</h2>
+        <p>
+          După ghidajul cu degetul, am vrut să văd dacă poți lăsa telefonul pe masă și să vorbești
+          direct cu Alf: <em>„Pas”</em>, <em>„Stop”</em>, <em>„Șezi”</em>, <em>„Culcat”</em> și{" "}
+          <em>„Bravo”</em>. La prima vedere pare exagerat să antrenezi de la zero un model propriu
+          doar pentru cinci cuvinte, însă variantele gata făcute s-au lovit fiecare de câte un zid
+          pe mobil.
         </p>
         <p>
-          Ghidajul cu degetul a fost primul nostru experiment de interacțiune fără butoane pe mobil;
-          următorul pe listă este să îl lăsăm pe Alf să răspundă direct la voce. Dacă vrei să arunci
-          un ochi și peste codul și calculele din spate, tot proiectul este public pe{" "}
+          Dictarea obișnuită din browser e construită pentru propoziții lungi: așteaptă aproape o
+          secundă de liniște ca să fie sigură că ai terminat de vorbit și încurcă des cuvinte scurte
+          în română precum <em>„Șezi”</em> cu <em>„șase”</em> sau <em>„Pas”</em> cu <em>„azi”</em>.
+          Să trimit microfonul deschis al vizitatorilor către un server extern nu avea ce căuta
+          într-un proiect de joacă, iar modelele mari de transcriere rulate direct în pagină cer zeci
+          de megabytes descărcați pe telefon doar ca să deosebească cinci comenzi.
+        </p>
+        <p>
+          Așa că m-am înregistrat pe telefon rostind comenzile prin casă, am completat setul cu voci
+          sintetice în română și cu capcane care sună asemănător (<em>călcat</em>, <em>mâncat</em>,{" "}
+          <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>), și am antrenat un model mic de
+          592 KB care rulează direct în telefon, fără ca vreun sunet să plece pe internet. Ca Alf să
+          nu pară „surd” până termini cuvântul, ascultarea are doi pași: în primele zeci de
+          milisecunde de când îți aude vocea ciulește deja urechile, iar imediat ce ai terminat
+          cuvântul execută comanda.
+        </p>
+        <p>
+          L-am lăsat marcat ca <strong>Beta</strong> fiindcă vine și cu limite clare: motorul care
+          rulează modelul în browser adaugă câțiva megabytes (descărcați doar dacă apeși pe iconița
+          de microfon), zgomotul puternic sau vocile foarte diferite îl mai pot păcăli, iar
+          ferestrele interne din aplicații precum LinkedIn sau WhatsApp blochează microfonul pe
+          telefon până deschizi pagina direct în Safari sau Chrome. Tot codul, de la extracția
+          mișcării până la antrenarea vocii, este public pe{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
             GitHub (akalfas/alf)
           </a>
@@ -330,9 +361,9 @@ function RomanianArticle({
           <div>
             <strong>Ieși cu Alf pe potecă pe tot ecranul</strong>
             <p>
-              Pe telefon, deschide scena principală și întoarce ecranul pe orizontală: ține degetul
-              apăsat în fața lui Alf ca să meargă cot la cot cu tine, ridică mâna pentru Șezi,
-              coboar-o spre pământ pentru Culcat sau atinge-l ca să-i arunci o recompensă.
+              Pe telefon, deschide scena principală în Safari sau Chrome: îl poți ghida cu degetul
+              pe orizontală sau poți apăsa pe microfonul Beta din colț ca să-i spui direct „Pas”,
+              „Stop”, „Șezi”, „Culcat” și „Bravo”.
             </p>
           </div>
           <a
@@ -582,18 +613,47 @@ function EnglishArticle({
       </section>
 
       <section className="story-section">
-        <h2>6. The Nordic trail and what comes next</h2>
+        <h2>6. The Nordic trail</h2>
         <p>
-          Finally, I took Alf out of the blank test room and placed him on a Nordic park path drawn
-          with finer ink lines so his black-and-white silhouette stays front and center: distant
-          hills and pines scrolling at different speeds, wagtails that take flight as he trots past
-          (making his ears perk up), grass bending under his paws, and butterflies that drift over
-          to circle your finger if you hold your hand on screen.
+          Once his movement felt right, I took Alf out of the blank test room and placed him on a
+          Nordic park path drawn with finer ink lines so his black-and-white silhouette stays front
+          and center: distant hills and pines scrolling at different speeds, wagtails that take
+          flight as he trots past (making his ears perk up), grass bending under his paws, and
+          butterflies that drift over to circle your finger if you hold your hand on screen.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>7. Second experiment (Beta): voice commands in Romanian</h2>
+        <p>
+          After finger luring, I wanted to see if you could set your phone down and talk straight to
+          Alf in Romanian: <em>"Pas"</em> (walk), <em>"Stop"</em>, <em>"Șezi"</em> (sit),{" "}
+          <em>"Culcat"</em> (lie down), and <em>"Bravo"</em>. Training a custom voice model from
+          scratch just to catch five words sounds over-the-top at first glance, yet every ready-made
+          shortcut hit a wall on mobile browsers.
         </p>
         <p>
-          Finger luring was our first experiment in button-free mobile interaction; next on the list
-          is letting Alf respond to voice commands. If you want to peek at the code and math
-          underneath, the whole project is open on{" "}
+          Built-in browser dictation is made for full sentences: it waits nearly a full second of
+          silence to be sure you stopped talking and regularly turns short Romanian words like{" "}
+          <em>"Șezi"</em> or <em>"Pas"</em> into <em>"șase"</em> or <em>"azi"</em>. Streaming an
+          open microphone to an external server felt wrong for a playful public page, and running a
+          general-purpose speech model in the browser asks mobile visitors to download 40+ MB just
+          to tell five words apart.
+        </p>
+        <p>
+          So I recorded myself saying the commands at home on my phone, mixed in synthetic Romanian
+          voices plus close-sounding decoy words to ignore (<em>călcat</em>, <em>mâncat</em>,{" "}
+          <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>), and trained a 592 KB model that
+          runs right on the phone with zero audio leaving the device. To keep Alf responsive,
+          listening happens in two steps: within ~30 ms of hearing your voice start, his ears
+          already perk up, and right after you finish the word he carries out the command.
+        </p>
+        <p>
+          I marked the microphone button <strong>Beta</strong> because the trade-offs are real: the
+          browser engine that runs the model adds a few megabytes (downloaded only if you tap the
+          mic icon), street wind or unfamiliar accents can still trip it up, and embedded in-app
+          browsers inside LinkedIn or WhatsApp block microphone access on phones until you open the
+          page in Safari or Chrome. All the code, from motion tracking to voice training, is open on{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
             GitHub (akalfas/alf)
           </a>
@@ -606,9 +666,9 @@ function EnglishArticle({
           <div>
             <strong>Take Alf out on the fullscreen trail</strong>
             <p>
-              On a phone, open the main stage and turn your screen sideways: hold your finger in
-              front of Alf so he walks side by side with you, lift up for Sit, lower toward the
-              ground for Lie down, or tap him to toss a treat.
+              On a phone, open the main stage in Safari or Chrome: guide Alf side by side with your
+              finger in Landscape, or tap the Beta mic button in the corner and try saying "Pas",
+              "Stop", "Șezi", "Culcat", and "Bravo".
             </p>
           </div>
           <a
