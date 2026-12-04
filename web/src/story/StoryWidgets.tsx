@@ -3,15 +3,18 @@ import { AlfInteractiveEngine, CommandId, RawRigBundle } from "../engine/alfEngi
 
 type PinchMode = "compare" | "lbs" | "dqs";
 
+export type StoryLang = "ro" | "en";
+
 /**
- * Interactive Widget #1: Real-time mathematical and visual comparison of classic LBS
- * volume collapse at hock flexion ("skinny legs") vs. 2D Dual-Quaternion anti-pinch compensation.
+ * Interactive Widget #1: Real-time visual comparison of classic bone-blending
+ * volume collapse at hock flexion ("skinny legs") vs. 2D anti-pinch compensation.
  */
-export function AntiPinchWidget() {
+export function AntiPinchWidget({ lang = "ro" }: { lang?: StoryLang }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [bendDeg, setBendDeg] = useState(128);
   const [mode, setMode] = useState<PinchMode>("compare");
+  const isEn = lang === "en";
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -188,10 +191,22 @@ export function AntiPinchWidget() {
       const fontPx = Math.max(10, Math.min(11.5, Math.floor(W * 0.034)));
       ctx.font = `600 ${fontPx}px "JetBrains Mono", monospace`;
       ctx.fillStyle = "#5C5449";
-      ctx.fillText(`Fără corecție: -${lostPct}% din grosime la ${bendDeg}°`, 12, 22);
+      ctx.fillText(
+        isEn
+          ? `Without fix: -${lostPct}% width at ${bendDeg}°`
+          : `Fără corecție: -${lostPct}% din grosime la ${bendDeg}°`,
+        12,
+        22
+      );
       if (mode === "compare") {
         ctx.fillStyle = "#B84A27";
-        ctx.fillText(`--- portocaliu: varianta „intrată la apă”`, 12, 40);
+        ctx.fillText(
+          isEn
+            ? `--- orange: the "shrunk in the wash" version`
+            : `--- portocaliu: varianta „intrată la apă”`,
+          12,
+          40
+        );
       }
 
       ctx.restore();
@@ -200,13 +215,19 @@ export function AntiPinchWidget() {
     draw();
     window.addEventListener("resize", draw);
     return () => window.removeEventListener("resize", draw);
-  }, [bendDeg, mode]);
+  }, [bendDeg, mode, isEn]);
 
   return (
     <figure className="story-lab-card">
       <div className="story-lab-header">
-        <span className="story-lab-kicker">Încearcă singur · 01</span>
-        <strong>Îndoaie încheietura ca să vezi de ce se subțiau picioarele</strong>
+        <span className="story-lab-kicker">
+          {isEn ? "Try it yourself · 01" : "Încearcă singur · 01"}
+        </span>
+        <strong>
+          {isEn
+            ? "Bend the joint to see why the back legs were shrinking"
+            : "Îndoaie încheietura ca să vezi de ce se subțiau picioarele"}
+        </strong>
       </div>
 
       <div className="story-lab-canvas-wrap" ref={boxRef}>
@@ -215,7 +236,11 @@ export function AntiPinchWidget() {
 
       <div className="story-lab-controls">
         <div className="story-slider-row">
-          <label htmlFor="hock-bend-slider">Cât de strâns se îndoaie piciorul (ca în „Șezi”)</label>
+          <label htmlFor="hock-bend-slider">
+            {isEn
+              ? "How tightly the leg folds (like in Sit)"
+              : "Cât de strâns se îndoaie piciorul (ca în „Șezi”)"}
+          </label>
           <span className="story-mono-val">{bendDeg}°</span>
         </div>
         <input
@@ -229,12 +254,16 @@ export function AntiPinchWidget() {
           onChange={(e) => setBendDeg(Number(e.target.value))}
         />
 
-        <div className="seg-group" role="group" aria-label="Mod afișare articulație">
+        <div
+          className="seg-group"
+          role="group"
+          aria-label={isEn ? "Joint display mode" : "Mod afișare articulație"}
+        >
           {(
             [
-              ["compare", "Comparație suprapusă"],
-              ["lbs", "Fără corecție (subțiat)"],
-              ["dqs", "Cu păstrarea grosimii"],
+              ["compare", isEn ? "Overlay (both)" : "Comparație suprapusă"],
+              ["lbs", isEn ? "Without fix (shrunk)" : "Fără corecție (subțiat)"],
+              ["dqs", isEn ? "Width preserved" : "Cu păstrarea grosimii"],
             ] as [PinchMode, string][]
           ).map(([id, label]) => (
             <button
@@ -260,10 +289,12 @@ export function LiveAlfEmbed({
   bundle,
   defaultXRay = true,
   fullPlayground = false,
+  lang = "ro",
 }: {
   bundle: RawRigBundle | null;
   defaultXRay?: boolean;
   fullPlayground?: boolean;
+  lang?: StoryLang;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -272,12 +303,20 @@ export function LiveAlfEmbed({
   const [xRay, setXRay] = useState(defaultXRay);
   const [springVal, setSpringVal] = useState(1.0);
   const [activeCmd, setActiveCmd] = useState<CommandId>("sezi");
+  const isEn = lang === "en";
+
+  useEffect(() => {
+    if (engineRef.current) {
+      engineRef.current.lang = lang;
+    }
+  }, [lang]);
 
   useEffect(() => {
     if (!bundle) return;
     const eng = new AlfInteractiveEngine(bundle);
     eng.showXRay = defaultXRay;
     eng.onboardingEnabled = fullPlayground;
+    eng.lang = lang;
     eng.springIntensity = 1.0;
     eng.haptics.enabled = fullPlayground;
     engineRef.current = eng;
@@ -322,12 +361,22 @@ export function LiveAlfEmbed({
     <figure className="story-lab-card">
       <div className="story-lab-header">
         <span className="story-lab-kicker">
-          {fullPlayground ? "Scena interactivă" : "Încearcă singur · 02"}
+          {fullPlayground
+            ? isEn
+              ? "Interactive stage"
+              : "Scena interactivă"
+            : isEn
+              ? "Try it yourself · 02"
+              : "Încearcă singur · 02"}
         </span>
         <strong>
           {fullPlayground
-            ? "Ține apăsat și plimbă degetul sau mouse-ul în fața lui Alf"
-            : "Scheletul invizibil (24 de oase) și arcurile de pe coadă, urechi și piept"}
+            ? isEn
+              ? "Hold and move your finger or mouse in front of Alf"
+              : "Ține apăsat și plimbă degetul sau mouse-ul în fața lui Alf"
+            : isEn
+              ? "The hidden 24-bone skeleton and the springs on his tail, ears, and chest"
+              : "Scheletul invizibil (24 de oase) și arcurile de pe coadă, urechi și piept"}
         </strong>
       </div>
 
@@ -336,7 +385,9 @@ export function LiveAlfEmbed({
         className={`story-embed-stage${fullPlayground ? " is-tall-stage" : ""}`}
       >
         {!bundle ? (
-          <div className="loading-box">Se încarcă rig-ul vectorial al lui Alf…</div>
+          <div className="loading-box">
+            {isEn ? "Loading Alf's vector character…" : "Se încarcă rig-ul vectorial al lui Alf…"}
+          </div>
         ) : (
           <canvas
             ref={canvasRef}
@@ -366,9 +417,9 @@ export function LiveAlfEmbed({
         <div className="story-inline-btns">
           {(
             [
-              ["la_pas", "La pas"],
-              ["sezi", "Șezi"],
-              ["culcat", "Culcat"],
+              ["la_pas", isEn ? "Walk" : "La pas"],
+              ["sezi", isEn ? "Sit" : "Șezi"],
+              ["culcat", isEn ? "Lie down" : "Culcat"],
               ["stop", "Stop"],
             ] as [CommandId, string][]
           ).map(([cmd, lbl]) => (
@@ -389,7 +440,7 @@ export function LiveAlfEmbed({
             className="seg-btn"
             onClick={() => engineRef.current?.giveTreat()}
           >
-            Recompensă
+            {isEn ? "Treat" : "Recompensă"}
           </button>
           <button
             type="button"
@@ -400,7 +451,13 @@ export function LiveAlfEmbed({
               if (engineRef.current) engineRef.current.showXRay = next;
             }}
           >
-            {xRay ? "Oase vizibile: DA" : "Oase vizibile: NU"}
+            {isEn
+              ? xRay
+                ? "Show bones: ON"
+                : "Show bones: OFF"
+              : xRay
+                ? "Oase vizibile: DA"
+                : "Oase vizibile: NU"}
           </button>
         </div>
 
@@ -408,7 +465,9 @@ export function LiveAlfEmbed({
           <>
             <div className="story-slider-row">
               <label htmlFor="story-spring-slider">
-                Cât de elastice sunt coada și urechile (0 = țeapăn, 1.8 = foarte săltăreț)
+                {isEn
+                  ? "How bouncy the tail and ears feel (0 = stiff, 1.8 = very bouncy)"
+                  : "Cât de elastice sunt coada și urechile (0 = țeapăn, 1.8 = foarte săltăreț)"}
               </label>
               <span className="story-mono-val">{springVal.toFixed(2)}x</span>
             </div>

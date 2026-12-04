@@ -2,7 +2,7 @@
 
 Alf is my dog, a Norwegian Elkhound. I recorded a short clip of him on my phone while we walked down the street together ([`pipeline/samples/alf_street_8s.mp4`](pipeline/samples/alf_street_8s.mp4)) and wanted to see if I could keep the exact rhythm of his walk inside a simple ink drawing you can interact with in the browser.
 
-Live stage: [alf.cotlacot.ro](https://alf.cotlacot.ro) *(best on a phone rotated to Landscape)*. You can also read the [making-of article with interactive demos](https://alf.cotlacot.ro/povestea) (in Romanian).
+Live stage: [alf.cotlacot.ro](https://alf.cotlacot.ro) *(best on a phone rotated to Landscape)*. You can also read the [making-of article with interactive demos](https://alf.cotlacot.ro/story) (also available [in Romanian](https://alf.cotlacot.ro/povestea)).
 
 ![Alf walking on the street vs. the interactive 2D ink character](docs/alf-preview.jpg)
 
@@ -56,7 +56,7 @@ The first version had a panel of command buttons (`Walk`, `Stop`, `Sit`, `Lie Do
     │   │   ├── nordicScenery.ts     # Scrolling Nordic trail, trees, birds, and butterflies
     │   │   └── haptics.ts           # Tactile step and posture feedback for Android and iOS
     │   └── story/
-    │       ├── StoryPage.tsx        # Making-of article at /povestea
+    │       ├── StoryPage.tsx        # Making-of article (/story in EN, /povestea in RO)
     │       └── StoryWidgets.tsx     # Interactive joint-bending and X-Ray skeleton demos
     └── wrangler.jsonc               # Cloudflare deployment config for alf.cotlacot.ro
 ```

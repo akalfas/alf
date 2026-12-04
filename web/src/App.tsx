@@ -7,6 +7,7 @@ import {
   TelemetrySnapshot,
 } from "./engine/alfEngine";
 import { StoryPage } from "./story/StoryPage";
+import { StoryLang } from "./story/StoryWidgets";
 
 const COMMAND_BUTTONS: { id: CommandId; label: string; keyHint: string; fullWidth?: boolean }[] = [
   { id: "la_pas", label: "La pas", keyHint: "1" },
@@ -40,6 +41,15 @@ function isStoryPath(pathname: string): boolean {
   return clean === "/povestea" || clean === "/story";
 }
 
+function detectStoryLangFromLocation(): StoryLang {
+  const params = new URLSearchParams(window.location.search);
+  const qLang = params.get("lang")?.toLowerCase();
+  if (qLang === "en") return "en";
+  if (qLang === "ro") return "ro";
+  const clean = window.location.pathname.replace(/\/+$/, "").toLowerCase();
+  return clean === "/story" ? "en" : "ro";
+}
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameBoxRef = useRef<HTMLDivElement | null>(null);
@@ -48,6 +58,7 @@ export function App() {
   const [view, setView] = useState<"stage" | "story">(() =>
     isStoryPath(window.location.pathname) ? "story" : "stage"
   );
+  const [storyLang, setStoryLang] = useState<StoryLang>(detectStoryLangFromLocation);
   const [bundleData, setBundleData] = useState<RawRigBundle | null>(null);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -98,19 +109,35 @@ export function App() {
   useEffect(() => {
     const onPopState = () => {
       setView(isStoryPath(window.location.pathname) ? "story" : "stage");
+      setStoryLang(detectStoryLangFromLocation());
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const navigateTo = useCallback((target: "stage" | "story") => {
-    const nextUrl = target === "story" ? "/povestea" : "/";
+  const navigateTo = useCallback(
+    (target: "stage" | "story", explicitLang?: StoryLang) => {
+      const nextLang = explicitLang ?? storyLang;
+      const nextUrl = target === "story" ? (nextLang === "en" ? "/story" : "/povestea") : "/";
+      if (window.location.pathname !== nextUrl) {
+        window.history.pushState({}, "", nextUrl);
+      }
+      if (explicitLang) {
+        setStoryLang(explicitLang);
+      }
+      setMobileSheetOpen(false);
+      setView(target);
+      window.scrollTo(0, 0);
+    },
+    [storyLang]
+  );
+
+  const handleSwitchStoryLang = useCallback((nextLang: StoryLang) => {
+    setStoryLang(nextLang);
+    const nextUrl = nextLang === "en" ? "/story" : "/povestea";
     if (window.location.pathname !== nextUrl) {
-      window.history.pushState({}, "", nextUrl);
+      window.history.replaceState({}, "", nextUrl);
     }
-    setMobileSheetOpen(false);
-    setView(target);
-    window.scrollTo(0, 0);
   }, []);
 
   useEffect(() => {
@@ -291,7 +318,14 @@ export function App() {
   }, [ready, view]);
 
   if (view === "story") {
-    return <StoryPage bundle={bundleData} onOpenStage={() => navigateTo("stage")} />;
+    return (
+      <StoryPage
+        bundle={bundleData}
+        lang={storyLang}
+        onSwitchLang={handleSwitchStoryLang}
+        onOpenStage={() => navigateTo("stage")}
+      />
+    );
   }
 
   const controlsContent = (

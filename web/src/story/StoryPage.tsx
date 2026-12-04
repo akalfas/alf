@@ -1,13 +1,27 @@
+import { useEffect } from "react";
 import { RawRigBundle } from "../engine/alfEngine";
-import { AntiPinchWidget, LiveAlfEmbed } from "./StoryWidgets";
+import { AntiPinchWidget, LiveAlfEmbed, StoryLang } from "./StoryWidgets";
 
 export function StoryPage({
   bundle,
+  lang,
+  onSwitchLang,
   onOpenStage,
 }: {
   bundle: RawRigBundle | null;
+  lang: StoryLang;
+  onSwitchLang: (next: StoryLang) => void;
   onOpenStage: () => void;
 }) {
+  const isEn = lang === "en";
+
+  useEffect(() => {
+    document.documentElement.lang = isEn ? "en" : "ro";
+    return () => {
+      document.documentElement.lang = "ro";
+    };
+  }, [isEn]);
+
   return (
     <div className="story-shell">
       <header className="story-topbar">
@@ -19,279 +33,596 @@ export function StoryPage({
             onOpenStage();
           }}
         >
-          ← Deschide scena cu Alf
+          {isEn ? "← Open Alf's stage" : "← Deschide scena cu Alf"}
         </a>
-        <span className="story-topbar-meta">Andrei · Cot la Cot</span>
-      </header>
 
-      <article className="story-article">
-        <header className="story-hero">
-          <p className="story-eyebrow">Povestea din spatele proiectului</p>
-          <h1 className="story-title">
-            Cum l-am adus pe Alf, câinele meu, dintr-un clip de pe stradă într-o ilustrație vie pe web
-          </h1>
-          <p className="story-byline">
-            De <strong>Andrei</strong> (
-            <a href="https://cotlacot.ro" target="_blank" rel="noreferrer">
-              Cot la Cot
-            </a>
-            ) · cu Alf în rolul principal ·{" "}
-            <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
-              Codul pe GitHub
-            </a>
-          </p>
-          <p className="story-lede">
-            Eu sunt Andrei, lucrez la Cot la Cot, iar Alf este câinele meu: un Norwegian Elkhound
-            cu blană deasă și coada mereu încolăcită pe spate. Tot ce vezi aici a plecat de la o
-            filmare scurtă din telefon, făcută în timp ce mergeam amândoi pe stradă. Am vrut să văd
-            dacă pot păstra felul exact în care calcă Alf în realitate și să-l pun într-un desen în
-            tuș, pe care îl poți ghida cu degetul pe ecran.
-          </p>
-        </header>
-
-        <section className="story-section">
-          <h2>De ce nu am folosit pur și simplu un generator AI de video?</h2>
-          <p>
-            Generatoarele AI de azi pot anima o poză cu câinele tău, dar au două limite de care te
-            lovești imediat: mișcarea picioarelor este inventată dintr-o medie a altor câini (iar la
-            o rasă mai rară ca Norwegian Elkhound trăsăturile încep repede să semene a Husky sau lup
-            în timpul mișcărilor ample), și la final primești un videoclip fix la care doar te uiți,
-            fără să-l poți opri sau chema la jumătatea pasului cu degetul.
-          </p>
-          <p>
-            La polul celălalt, programele clasice de animație 2D folosite în jocuri îți dau control
-            în timp real, cu condiția să știi să desenezi și să animezi de mână mersul unui câine în
-            patru labe, lucru greu de nimerit fără să pară că plutește. Extrăgând mișcarea din
-            filmare am păstrat pasul real al lui Alf fără să fiu animator de meserie, cu un compromis
-            cinstit: doar bucla de mers vine direct din clipul de pe stradă, în timp ce pozițiile de{" "}
-            <em>Stând</em>, <em>Șezi</em> și <em>Culcat</em> sunt posturi curățate separat și legate
-            de același schelet.
-          </p>
-          <p>
-            Tot de aceea am împărțit munca în două: toată analiza grea a filmării s-a făcut o
-            singură dată pe laptopul meu și a strâns desenul, oasele și mersul într-un singur fișier
-            mic cât o poză (244 KB). Așa pagina se deschide aproape instantaneu pe orice telefon,
-            fără să-ți consume bateria sau traficul de date, cu prețul că pe site te poți juca doar
-            cu Alf, fără să poți încărca pe loc un filmuleț cu alt câine.
-          </p>
-        </section>
-
-        <section className="story-section">
-          <h2>1. O filmare din mers și prima păpușă din bucăți</h2>
-          <p>
-            Când îți filmezi câinele din mână în timp ce mergi pe lângă el, în imagine se mișcă două
-            lucruri deodată: câinele și mâna ta. Dacă iei poziția picioarelor direct din video fără
-            nicio corecție, câinele pare că alunecă pe gheață ori de câte ori iuțești tu pasul.
-          </p>
-          <p>
-            Ca să scot mișcarea mâinii mele din ecuație, am folosit un program care recunoaște 17
-            puncte pe corpul câinelui în fiecare cadru (vârful botului, gâtul, baza cozii, umerii,
-            coatele, genunchii și labele) și, în paralel, urmărește pietricelele din asfalt ca să
-            vadă cu cât s-a deplasat telefonul. Din filmare am păstrat o buclă curată de patru pași
-            legați, exact în ritmul în care pășește Alf pe stradă.
-          </p>
-
-          <figure className="story-media-card">
-            <video
-              className="story-video"
-              src="/story/01-vitpose-v1.mp4"
-              autoPlay
-              loop
-              muted
-              playsInline
-            />
-            <figcaption className="story-caption">
-              Stânga: punctele urmărite automat pe filmarea originală cu Alf. Dreapta: prima mea
-              încercare desenată, cu piese separate prinse la încheieturi ca o marionetă.
-            </figcaption>
-          </figure>
-
-          <p>
-            Prima variantă pusă pe ecran călca în ritmul corect, dar nu semăna deloc a câinele meu.
-            Fiecare bucată de picior se învârtea separat, cu crăpături vizibile la umăr și la șold,
-            ca o jucărie articulată din lemn.
-          </p>
-        </section>
-
-        <section className="story-section">
-          <h2>2. Un singur contur continuu, ca o haină pe schelet</h2>
-          <p>
-            Ca linia pieptului și a spatelui să curgă firesc fără tăieturi la încheieturi, am
-            renunțat la piesele decupate. Am desenat un contur întreg în tuș și i-am construit pe
-            dinăuntru un schelet invizibil din 24 de oase. Când un os se mișcă, trage după el
-            linia desenului din jurul lui, cam cum se îndoaie mâneca unei haine odată cu brațul.
-          </p>
-
-          <figure className="story-media-card">
-            <video
-              className="story-video"
-              src="/story/02-cutout-vs-skinned.mp4"
-              autoPlay
-              loop
-              muted
-              playsInline
-            />
-            <figcaption className="story-caption">
-              Aceiași pași ai lui Alf: varianta din bucăți rigide (stânga) lângă varianta cu un
-              singur contur continuu îndoit pe schelet (dreapta).
-            </figcaption>
-          </figure>
-        </section>
-
-        <section className="story-section">
-          <h2>3. Faza cu picioarele „intrate la apă” când se așeza</h2>
-          <p>
-            Mersul arăta bine, așa că am trecut la comenzile de <em>Șezi</em> și <em>Culcat</em>.
-            Acolo a apărut imediat un defect caraghios: cum își îndoia Alf piciorul din spate sub el
-            ca să se așeze, gamba și laba se subțiau la jumătate. Arătau de parcă intraseră la apă
-            la spălat.
-          </p>
-
-          <div className="story-split-grid">
-            <figure className="story-media-card">
-              <img
-                className="story-img"
-                src="/story/03-skinny-legs-bug.jpg"
-                alt="Captura cu picioarele subțiate în poziția Șezi înainte de corecție"
-                loading="lazy"
-              />
-              <figcaption className="story-caption">
-                Captura reală din timpul testelor: când încheietura din spate se îndoia strâns în
-                „Șezi”, piciorul își pierdea jumătate din grosime.
-              </figcaption>
-            </figure>
-
-            <figure className="story-media-card">
-              <img
-                className="story-img story-svg-preview"
-                src="/story/alf-clean-contur.svg"
-                alt="Ilustrația curată a lui Alf stând relaxat în picioare"
-                loading="lazy"
-              />
-              <figcaption className="story-caption">
-                Desenul refăcut pe curat, cu Alf stând relaxat în picioare, labe proporționale,
-                botul simplificat și coada desenată într-o singură linie deschisă.
-              </figcaption>
-            </figure>
-          </div>
-
-          <p>
-            Motivul e simplu dacă îți imaginezi un furtun de grădină: când îl îndoi prea brusc la
-            mijloc, pereții lui se turtesc spre interior. Fix asta pățea și desenul nostru acolo
-            unde două oase făceau un unghi ascuțit. Am adăugat o regulă care păstrează lățimea
-            piciorului la îndoiri strânse și am refăcut desenul de bază în picioare. Poți trage de
-            cursorul de mai jos ca să vezi diferența chiar pe încheietura piciorului.
-          </p>
-
-          <AntiPinchWidget />
-
-          <p>
-            Tot atunci am simplificat și culorile. La început vopsisem picioarele de pe partea
-            cealaltă a corpului într-un bej mai închis, de teamă că altfel se vor încurca între ele.
-            Într-o poză statică nuanța diferită ajută puțin, dar în mișcare desenul simplu în alb și
-            negru s-a dovedit mult mai curat, fiindcă ochiul distinge picioarele din ritmul în care
-            pășesc pe rând.
-          </p>
-        </section>
-
-        <section className="story-section">
-          <h2>4. Coada încolăcită, urechile și detaliile care îl fac viu</h2>
-          <p>
-            Programul care citește filmarea vede doar articulațiile mari; nu știe nimic despre coada
-            încolăcită pe spate a lui Alf sau despre cum îi tresar urechile când se oprește brusc și
-            se uită la mine. Fără micile reacții de felul ăsta, câinele părea în continuare puțin
-            împăiat.
-          </p>
-          <p>
-            Așa că am legat coada, urechile și blana de pe piept de trei arcuri invizibile: când Alf
-            pornește, se oprește sau prinde o recompensă, ele se leagănă din inerție în ritmul lor.
-            Când stă liniștit pe loc, i-am adăugat și o respirație ușoară a pieptului, iar capul
-            urmărește mereu locul în care pui degetul pe ecran.
-          </p>
-
-          <LiveAlfEmbed bundle={bundle} defaultXRay={true} fullPlayground={false} />
-        </section>
-
-        <section className="story-section">
-          <h2>5. Când l-am deschis pe un telefon adevărat</h2>
-          <p>
-            Pe laptop făcusem în dreapta un panou cu butoane pentru fiecare comandă. Când am deschis
-            pagina pe telefonul meu, butoanele ocupau jumătate de ecran și toată interacțiunea
-            semăna cu o telecomandă. Am vrut să văd dacă pot scăpa de butoane pe mobil și să-l
-            ghidez direct cu degetul pe potecă. Au ieșit la iveală pe rând patru surprize:
-          </p>
-          <ul className="story-list">
-            <li>
-              Cu telefonul ținut vertical, Alf ajungea în doi pași la marginea ecranului și nu mai
-              aveai loc în fața botului lui. De aceea pe mobil pagina îți sugerează să întorci
-              telefonul pe orizontală, unde ai toată aleea deschisă.
-            </li>
-            <li>
-              Pe iPhone nu se simțea absolut nimic sub deget: browserul de pe iOS nu lasă site-urile
-              să folosească vibrația clasică, iar comutatorul fizic <em>Silent</em> de pe marginea
-              telefonului taie sunetele obișnuite. Până la urmă am găsit o combinație între micul
-              impuls tactil din Safari și un sunet foarte jos pe canalul media, sincronizate exact
-              cu clipa în care laba din față atinge pământul sau câinele se așază.
-            </li>
-            <li>
-              La primele teste, ca să-l pui în <em>Șezi</em> trebuia să vii cu degetul aproape peste
-              capul lui. Acolo comanda de <em>Șezi</em> se bătea cap în cap cu cea de{" "}
-              <em>La pas</em> și Alf intra într-o bâzâială caraghioasă, ridicându-se și așezându-se
-              într-una. Am lărgit zonele astfel încât acum poți ridica liniștit degetul oriunde în
-              fața lui ca să se așeze.
-            </li>
-            <li>
-              După ce am ras toate butoanele de pe ecran, primii prieteni cărora le-am trimis linkul
-              s-au uitat la Alf cum respiră pe potecă și nici măcar nu și-au dat seama că îl pot
-              comanda cu degetul. Așa a apărut ghidul animat în trei mișcări scurte de la intrare,
-              care îți arată ce poți face și dispare apoi de tot.
-            </li>
-          </ul>
-        </section>
-
-        <section className="story-section">
-          <h2>6. Poteca nordică și ce urmează</h2>
-          <p>
-            La final l-am scos pe Alf din fundalul gol într-un decor de potecă nordică, desenat cu
-            linii mai subțiri ca el să rămână mereu în prim-plan: munți și brazi care curg în ritmuri
-            diferite în depărtare, codobaturi care își iau zborul când se apropie (făcându-i urechile
-            să ciulească), iarbă care se îndoaie sub pași și fluturi care vin curioși în jurul
-            degetului tău dacă ții mâna pe ecran.
-          </p>
-          <p>
-            Ghidajul cu degetul a fost primul nostru experiment de interacțiune fără butoane pe
-            mobil; următorul pe listă este să îl lăsăm pe Alf să răspundă direct la voce. Dacă vrei
-            să arunci un ochi și peste codul și calculele din spate, tot proiectul este public pe{" "}
-            <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
-              GitHub (akalfas/alf)
-            </a>
-            .
-          </p>
-
-          <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} />
-
-          <div className="story-cta-box">
-            <div>
-              <strong>Ieși cu Alf pe potecă pe tot ecranul</strong>
-              <p>
-                Pe telefon, deschide scena principală și întoarce ecranul pe orizontală: ține
-                degetul apăsat în fața lui Alf ca să meargă cot la cot cu tine, ridică mâna pentru
-                Șezi, coboar-o spre pământ pentru Culcat sau atinge-l ca să-i arunci o recompensă.
-              </p>
-            </div>
+        <div className="story-topbar-right">
+          <span className="story-topbar-meta">Andrei · Cot la Cot</span>
+          <div className="story-lang-switch" role="group" aria-label="Language">
             <a
-              href="/"
-              className="story-cta-btn"
+              href="/povestea"
+              className={`story-lang-btn${!isEn ? " is-active" : ""}`}
               onClick={(e) => {
                 e.preventDefault();
-                onOpenStage();
+                onSwitchLang("ro");
               }}
             >
-              Intră pe potecă
+              RO
+            </a>
+            <a
+              href="/story"
+              className={`story-lang-btn${isEn ? " is-active" : ""}`}
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchLang("en");
+              }}
+            >
+              EN
             </a>
           </div>
-        </section>
-      </article>
+        </div>
+      </header>
+
+      {isEn ? (
+        <EnglishArticle bundle={bundle} onOpenStage={onOpenStage} />
+      ) : (
+        <RomanianArticle bundle={bundle} onOpenStage={onOpenStage} />
+      )}
     </div>
+  );
+}
+
+function RomanianArticle({
+  bundle,
+  onOpenStage,
+}: {
+  bundle: RawRigBundle | null;
+  onOpenStage: () => void;
+}) {
+  return (
+    <article className="story-article">
+      <header className="story-hero">
+        <p className="story-eyebrow">Povestea din spatele proiectului</p>
+        <h1 className="story-title">
+          Cum l-am adus pe Alf, câinele meu, dintr-un clip de pe stradă într-o ilustrație vie pe web
+        </h1>
+        <p className="story-byline">
+          De <strong>Andrei</strong> (
+          <a href="https://cotlacot.ro" target="_blank" rel="noreferrer">
+            Cot la Cot
+          </a>
+          ) · cu Alf în rolul principal ·{" "}
+          <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
+            Codul pe GitHub
+          </a>
+        </p>
+        <p className="story-lede">
+          Eu sunt Andrei, lucrez la Cot la Cot, iar Alf este câinele meu: un Norwegian Elkhound cu
+          blană deasă și coada mereu încolăcită pe spate. Tot ce vezi aici a plecat de la o filmare
+          scurtă din telefon, făcută în timp ce mergeam amândoi pe stradă. Am vrut să văd dacă pot
+          păstra felul exact în care calcă Alf în realitate și să-l pun într-un desen în tuș, pe
+          care îl poți ghida cu degetul pe ecran.
+        </p>
+      </header>
+
+      <section className="story-section">
+        <h2>De ce nu am folosit pur și simplu un generator AI de video?</h2>
+        <p>
+          Generatoarele AI de azi pot anima o poză cu câinele tău, dar au două limite de care te
+          lovești imediat: mișcarea picioarelor este inventată dintr-o medie a altor câini (iar la o
+          rasă mai rară ca Norwegian Elkhound trăsăturile încep repede să semene a Husky sau lup în
+          timpul mișcărilor ample), și la final primești un videoclip fix la care doar te uiți, fără
+          să-l poți opri sau chema la jumătatea pasului cu degetul.
+        </p>
+        <p>
+          La polul celălalt, programele clasice de animație 2D folosite în jocuri îți dau control în
+          timp real, cu condiția să știi să desenezi și să animezi de mână mersul unui câine în
+          patru labe, lucru greu de nimerit fără să pară că plutește. Extrăgând mișcarea din filmare
+          am păstrat pasul real al lui Alf fără să fiu animator de meserie, cu un compromis cinstit:
+          doar bucla de mers vine direct din clipul de pe stradă, în timp ce pozițiile de{" "}
+          <em>Stând</em>, <em>Șezi</em> și <em>Culcat</em> sunt posturi curățate separat și legate
+          de același schelet.
+        </p>
+        <p>
+          Tot de aceea am împărțit munca în două: toată analiza grea a filmării s-a făcut o singură
+          dată pe laptopul meu și a strâns desenul, oasele și mersul într-un singur fișier mic cât o
+          poză (244 KB). Așa pagina se deschide aproape instantaneu pe orice telefon, fără să-ți
+          consume bateria sau traficul de date, cu prețul că pe site te poți juca doar cu Alf, fără
+          să poți încărca pe loc un filmuleț cu alt câine.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>1. O filmare din mers și prima păpușă din bucăți</h2>
+        <p>
+          Când îți filmezi câinele din mână în timp ce mergi pe lângă el, în imagine se mișcă două
+          lucruri deodată: câinele și mâna ta. Dacă iei poziția picioarelor direct din video fără
+          nicio corecție, câinele pare că alunecă pe gheață ori de câte ori iuțești tu pasul.
+        </p>
+        <p>
+          Ca să scot mișcarea mâinii mele din ecuație, am folosit un program care recunoaște 17
+          puncte pe corpul câinelui în fiecare cadru (vârful botului, gâtul, baza cozii, umerii,
+          coatele, genunchii și labele) și, în paralel, urmărește pietricelele din asfalt ca să vadă
+          cu cât s-a deplasat telefonul. Din filmare am păstrat o buclă curată de patru pași legați,
+          exact în ritmul în care pășește Alf pe stradă.
+        </p>
+
+        <figure className="story-media-card">
+          <video
+            className="story-video"
+            src="/story/01-vitpose-v1.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+          />
+          <figcaption className="story-caption">
+            Stânga: punctele urmărite automat pe filmarea originală cu Alf. Dreapta: prima mea
+            încercare desenată, cu piese separate prinse la încheieturi ca o marionetă.
+          </figcaption>
+        </figure>
+
+        <p>
+          Prima variantă pusă pe ecran călca în ritmul corect, dar nu semăna deloc a câinele meu.
+          Fiecare bucată de picior se învârtea separat, cu crăpături vizibile la umăr și la șold, ca
+          o jucărie articulată din lemn.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>2. Un singur contur continuu, ca o haină pe schelet</h2>
+        <p>
+          Ca linia pieptului și a spatelui să curgă firesc fără tăieturi la încheieturi, am renunțat
+          la piesele decupate. Am desenat un contur întreg în tuș și i-am construit pe dinăuntru un
+          schelet invizibil din 24 de oase. Când un os se mișcă, trage după el linia desenului din
+          jurul lui, cam cum se îndoaie mâneca unei haine odată cu brațul.
+        </p>
+
+        <figure className="story-media-card">
+          <video
+            className="story-video"
+            src="/story/02-cutout-vs-skinned.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+          />
+          <figcaption className="story-caption">
+            Aceiași pași ai lui Alf: varianta din bucăți rigide (stânga) lângă varianta cu un singur
+            contur continuu îndoit pe schelet (dreapta).
+          </figcaption>
+        </figure>
+      </section>
+
+      <section className="story-section">
+        <h2>3. Faza cu picioarele „intrate la apă” când se așeza</h2>
+        <p>
+          Mersul arăta bine, așa că am trecut la comenzile de <em>Șezi</em> și <em>Culcat</em>.
+          Acolo a apărut imediat un defect caraghios: cum își îndoia Alf piciorul din spate sub el
+          ca să se așeze, gamba și laba se subțiau la jumătate. Arătau de parcă intraseră la apă la
+          spălat.
+        </p>
+
+        <div className="story-split-grid">
+          <figure className="story-media-card">
+            <img
+              className="story-img"
+              src="/story/03-skinny-legs-bug.jpg"
+              alt="Captura cu picioarele subțiate în poziția Șezi înainte de corecție"
+              loading="lazy"
+            />
+            <figcaption className="story-caption">
+              Captura reală din timpul testelor: când încheietura din spate se îndoia strâns în
+              „Șezi”, piciorul își pierdea jumătate din grosime.
+            </figcaption>
+          </figure>
+
+          <figure className="story-media-card">
+            <img
+              className="story-img story-svg-preview"
+              src="/story/alf-clean-contur.svg"
+              alt="Ilustrația curată a lui Alf stând relaxat în picioare"
+              loading="lazy"
+            />
+            <figcaption className="story-caption">
+              Desenul refăcut pe curat, cu Alf stând relaxat în picioare, labe proporționale, botul
+              simplificat și coada desenată într-o singură linie deschisă.
+            </figcaption>
+          </figure>
+        </div>
+
+        <p>
+          Motivul e simplu dacă îți imaginezi un furtun de grădină: când îl îndoi prea brusc la
+          mijloc, pereții lui se turtesc spre interior. Fix asta pățea și desenul nostru acolo unde
+          două oase făceau un unghi ascuțit. Am adăugat o regulă care păstrează lățimea piciorului la
+          îndoiri strânse și am refăcut desenul de bază în picioare. Poți trage de cursorul de mai
+          jos ca să vezi diferența chiar pe încheietura piciorului.
+        </p>
+
+        <AntiPinchWidget lang="ro" />
+
+        <p>
+          Tot atunci am simplificat și culorile. La început vopsisem picioarele de pe partea
+          cealaltă a corpului într-un bej mai închis, de teamă că altfel se vor încurca între ele.
+          Într-o poză statică nuanța diferită ajută puțin, dar în mișcare desenul simplu în alb și
+          negru s-a dovedit mult mai curat, fiindcă ochiul distinge picioarele din ritmul în care
+          pășesc pe rând.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>4. Coada încolăcită, urechile și detaliile care îl fac viu</h2>
+        <p>
+          Programul care citește filmarea vede doar articulațiile mari; nu știe nimic despre coada
+          încolăcită pe spate a lui Alf sau despre cum îi tresar urechile când se oprește brusc și
+          se uită la mine. Fără micile reacții de felul ăsta, câinele părea în continuare puțin
+          împăiat.
+        </p>
+        <p>
+          Așa că am legat coada, urechile și blana de pe piept de trei arcuri invizibile: când Alf
+          pornește, se oprește sau prinde o recompensă, ele se leagănă din inerție în ritmul lor.
+          Când stă liniștit pe loc, i-am adăugat și o respirație ușoară a pieptului, iar capul
+          urmărește mereu locul în care pui degetul pe ecran.
+        </p>
+
+        <LiveAlfEmbed bundle={bundle} defaultXRay={true} fullPlayground={false} lang="ro" />
+      </section>
+
+      <section className="story-section">
+        <h2>5. Când l-am deschis pe un telefon adevărat</h2>
+        <p>
+          Pe laptop făcusem în dreapta un panou cu butoane pentru fiecare comandă. Când am deschis
+          pagina pe telefonul meu, butoanele ocupau jumătate de ecran și toată interacțiunea semăna
+          cu o telecomandă. Am vrut să văd dacă pot scăpa de butoane pe mobil și să-l ghidez direct
+          cu degetul pe potecă. Au ieșit la iveală pe rând patru surprize:
+        </p>
+        <ul className="story-list">
+          <li>
+            Cu telefonul ținut vertical, Alf ajungea în doi pași la marginea ecranului și nu mai
+            aveai loc în fața botului lui. De aceea pe mobil pagina îți sugerează să întorci
+            telefonul pe orizontală, unde ai toată aleea deschisă.
+          </li>
+          <li>
+            Pe iPhone nu se simțea absolut nimic sub deget: browserul de pe iOS nu lasă site-urile
+            să folosească vibrația clasică, iar comutatorul fizic <em>Silent</em> de pe marginea
+            telefonului taie sunetele obișnuite. Până la urmă am găsit o combinație între micul
+            impuls tactil din Safari și un sunet foarte jos pe canalul media, sincronizate exact cu
+            clipa în care laba din față atinge pământul sau câinele se așază.
+          </li>
+          <li>
+            La primele teste, ca să-l pui în <em>Șezi</em> trebuia să vii cu degetul aproape peste
+            capul lui. Acolo comanda de <em>Șezi</em> se bătea cap în cap cu cea de <em>La pas</em>{" "}
+            și Alf intra într-o bâzâială caraghioasă, ridicându-se și așezându-se într-una. Am
+            lărgit zonele astfel încât acum poți ridica liniștit degetul oriunde în fața lui ca să
+            se așeze.
+          </li>
+          <li>
+            După ce am ras toate butoanele de pe ecran, primii prieteni cărora le-am trimis linkul
+            s-au uitat la Alf cum respiră pe potecă și nici măcar nu și-au dat seama că îl pot
+            comanda cu degetul. Așa a apărut ghidul animat în trei mișcări scurte de la intrare,
+            care îți arată ce poți face și dispare apoi de tot.
+          </li>
+        </ul>
+      </section>
+
+      <section className="story-section">
+        <h2>6. Poteca nordică și ce urmează</h2>
+        <p>
+          La final l-am scos pe Alf din fundalul gol într-un decor de potecă nordică, desenat cu
+          linii mai subțiri ca el să rămână mereu în prim-plan: munți și brazi care curg în ritmuri
+          diferite în depărtare, codobaturi care își iau zborul când se apropie (făcându-i urechile
+          să ciulească), iarbă care se îndoaie sub pași și fluturi care vin curioși în jurul
+          degetului tău dacă ții mâna pe ecran.
+        </p>
+        <p>
+          Ghidajul cu degetul a fost primul nostru experiment de interacțiune fără butoane pe mobil;
+          următorul pe listă este să îl lăsăm pe Alf să răspundă direct la voce. Dacă vrei să arunci
+          un ochi și peste codul și calculele din spate, tot proiectul este public pe{" "}
+          <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
+            GitHub (akalfas/alf)
+          </a>
+          .
+        </p>
+
+        <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} lang="ro" />
+
+        <div className="story-cta-box">
+          <div>
+            <strong>Ieși cu Alf pe potecă pe tot ecranul</strong>
+            <p>
+              Pe telefon, deschide scena principală și întoarce ecranul pe orizontală: ține degetul
+              apăsat în fața lui Alf ca să meargă cot la cot cu tine, ridică mâna pentru Șezi,
+              coboar-o spre pământ pentru Culcat sau atinge-l ca să-i arunci o recompensă.
+            </p>
+          </div>
+          <a
+            href="/"
+            className="story-cta-btn"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenStage();
+            }}
+          >
+            Intră pe potecă
+          </a>
+        </div>
+      </section>
+    </article>
+  );
+}
+
+function EnglishArticle({
+  bundle,
+  onOpenStage,
+}: {
+  bundle: RawRigBundle | null;
+  onOpenStage: () => void;
+}) {
+  return (
+    <article className="story-article">
+      <header className="story-hero">
+        <p className="story-eyebrow">Behind the project</p>
+        <h1 className="story-title">
+          How I brought my dog Alf from a phone clip on the street into a living ink drawing on the web
+        </h1>
+        <p className="story-byline">
+          By <strong>Andrei</strong> (
+          <a href="https://cotlacot.ro" target="_blank" rel="noreferrer">
+            Cot la Cot
+          </a>
+          ) · starring Alf ·{" "}
+          <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
+            Code on GitHub
+          </a>
+        </p>
+        <p className="story-lede">
+          I am Andrei, I work at Cot la Cot, and Alf is my dog: a thick-coated Norwegian Elkhound
+          with his tail always curled tightly over his back. Everything on this page started from a
+          short phone clip I recorded while we were walking down the street together. I wanted to
+          see if I could keep the exact way Alf steps in real life and put him inside a simple ink
+          drawing you can guide with your finger on screen.
+        </p>
+      </header>
+
+      <section className="story-section">
+        <h2>Why not just use an AI video generator?</h2>
+        <p>
+          Today's AI video tools can animate a photo of your dog, yet you hit two walls right away:
+          the way the legs move is invented from an average of thousands of other dogs (and on a
+          less common breed like a Norwegian Elkhound, his features quickly start drifting toward a
+          Husky or a wolf once he moves around), and what you get back is a fixed video clip you can
+          only watch, unable to stop him mid-step or guide him with your finger.
+        </p>
+        <p>
+          Traditional 2D game animation editors do give you live control, assuming you know how to
+          hand-animate a believable four-legged walk cycle without making the dog look like he is
+          floating on ice. Pulling the movement out of a real video let me keep Alf's actual stride
+          without being an animator by trade, with one honest compromise: only the walking loop
+          comes straight from that street video, while the <em>Stand</em>, <em>Sit</em>, and{" "}
+          <em>Lie down</em> poses were cleaned up separately and wired onto the same skeleton.
+        </p>
+        <p>
+          That also explains why the work is split in two halves: all the heavy video analysis ran
+          once on my laptop and packed the drawing, the bones, and the walk into a single 244 KB
+          file, roughly the size of one photo. That way the page opens right away on any phone
+          without draining your battery or mobile data, at the cost that you can only play with Alf
+          here rather than uploading a clip of another dog on the spot.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>1. A handheld street clip and a wooden puppet</h2>
+        <p>
+          When you film your dog by hand while walking next to him, two things move in the frame at
+          once: the dog and your own hand. If you read the leg positions straight off the video
+          without correcting for that, the dog looks like he is slipping in place every time you
+          speed up your own step.
+        </p>
+        <p>
+          To take my hand movement out of the picture, I ran a tracker that spots 17 body points on
+          Alf in every frame (nose tip, neck, base of the tail, shoulders, elbows, knees, and paws)
+          while separately watching the pebbles in the asphalt to measure how far the phone moved.
+          From that clip I cut out a clean loop of four full steps that keeps Alf's real pace on the
+          street.
+        </p>
+
+        <figure className="story-media-card">
+          <video
+            className="story-video"
+            src="/story/01-vitpose-v1.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+          />
+          <figcaption className="story-caption">
+            Left: the body points tracked automatically on the original street clip of Alf. Right:
+            my first drawn attempt, made of separate cutouts pinned at the joints like a puppet.
+          </figcaption>
+        </figure>
+
+        <p>
+          That first version stepped in the right rhythm, yet looked nothing like my dog. Every leg
+          segment rotated on its own, leaving gaps at the shoulder and hip like a jointed wooden
+          toy.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>2. One continuous outline, like a sleeve over an arm</h2>
+        <p>
+          So the line of his chest and back would flow without cuts at the joints, I threw out the
+          separate cutout pieces. Instead, I drew one continuous ink outline and built a hidden
+          24-bone skeleton inside it. As each bone moves, it pulls the nearby ink line along with
+          it, much like a coat sleeve bends naturally with your arm.
+        </p>
+
+        <figure className="story-media-card">
+          <video
+            className="story-video"
+            src="/story/02-cutout-vs-skinned.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+          />
+          <figcaption className="story-caption">
+            The exact same steps from Alf's walk: separate rigid pieces on the left next to a single
+            continuous outline bending over the skeleton on the right.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section className="story-section">
+        <h2>3. The "shrunk in the wash" back legs when sitting</h2>
+        <p>
+          Walking looked natural, so I moved on to <em>Sit</em> and <em>Lie down</em>. That is when
+          a funny bug popped up right away: the moment Alf folded his back legs tightly underneath
+          him to sit, his lower leg and paw thinned out to half their width, as if they had shrunk
+          in the laundry.
+        </p>
+
+        <div className="story-split-grid">
+          <figure className="story-media-card">
+            <img
+              className="story-img"
+              src="/story/03-skinny-legs-bug.jpg"
+              alt="Screenshot showing the shrunken back legs in the Sit pose before fixing joint volume"
+              loading="lazy"
+            />
+            <figcaption className="story-caption">
+              An actual test screenshot: folding the back ankle tightly in Sit collapsed half the
+              leg's width.
+            </figcaption>
+          </figure>
+
+          <figure className="story-media-card">
+            <img
+              className="story-img story-svg-preview"
+              src="/story/alf-clean-contur.svg"
+              alt="Clean standing ink illustration of Alf"
+              loading="lazy"
+            />
+            <figcaption className="story-caption">
+              The redrawn base illustration with Alf standing relaxed, sturdy Elkhound paws, a
+              cleaner muzzle, and an open spiral tail.
+            </figcaption>
+          </figure>
+        </div>
+
+        <p>
+          Picture bending a garden hose sharply in the middle: its walls pinch inward at the crease.
+          Our drawing was doing the exact same thing wherever two bones met at a steep angle. Adding
+          a rule that pushes the outline back to its normal width at tight bends, alongside a
+          cleaner standing base drawing, solved it. Drag the slider below to watch what happens at
+          the ankle joint.
+        </p>
+
+        <AntiPinchWidget lang="en" />
+
+        <p>
+          At the same stage I also simplified the palette. Early on I had tinted the far-side legs a
+          darker beige, worried all four legs would tangle together otherwise. In a still screenshot
+          that extra tint helps a bit, yet in motion a plain black-and-white drawing looked much
+          cleaner because your eye tells the legs apart from the alternating rhythm of his stride.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>4. His curled tail, his ears, and the small things that make him feel alive</h2>
+        <p>
+          A video tracker only follows main leg and spine joints; it knows nothing about Alf's
+          curled tail bouncing on his back or how his ears perk up when he stops short and looks up
+          at me. Without those small reactions, he still felt a little stuffed.
+        </p>
+        <p>
+          So I hooked his tail, his ears, and his chest fur up to three invisible springs: whenever
+          Alf starts trotting, stops, or catches a treat, they sway on their own from momentum. When
+          he stays still, his chest rises and falls with a gentle breath, and his head tilts to
+          follow wherever you hold your finger on screen.
+        </p>
+
+        <LiveAlfEmbed bundle={bundle} defaultXRay={true} fullPlayground={false} lang="en" />
+      </section>
+
+      <section className="story-section">
+        <h2>5. Opening it on a real phone</h2>
+        <p>
+          On my laptop I had built a sidebar of buttons for each command. The first time I opened
+          the page on my phone, those buttons ate half the screen and made the whole thing feel like
+          a TV remote. Wanting to clear the buttons away on mobile and guide Alf directly with a
+          finger on the path uncovered four surprises in a row:
+        </p>
+        <ul className="story-list">
+          <li>
+            Holding the phone vertically left no room ahead of his nose, so Alf hit the edge of the
+            screen in two steps. On mobile the page now nudges you to rotate into Landscape, opening
+            up the whole trail ahead of him.
+          </li>
+          <li>
+            On an iPhone you could feel nothing at all under your thumb: iOS blocks standard browser
+            vibration, and the physical <em>Silent</em> switch on the side of the phone mutes normal
+            web audio. Pairing Safari's subtle switch tap with a very low sound pulse on the media
+            channel let you feel each front paw hit the ground and his weight settle into a sit.
+          </li>
+          <li>
+            In early tests, luring him into a <em>Sit</em> required dragging your finger right over
+            the top of his head. Right there, the <em>Sit</em> zone collided with the <em>Walk</em>{" "}
+            zone, sending Alf into an awkward jitter between sitting and stepping forward. Widening
+            the zones let you raise your finger comfortably anywhere in front of him so he sits down
+            and stays put.
+          </li>
+          <li>
+            Once I wiped every button off the fullscreen view, the first friends I sent the link to
+            watched Alf breathe on the trail and never realized they could guide him with their
+            finger. That led to the short 3-move animated hint at the start, which shows what your
+            hand can do and then disappears for good.
+          </li>
+        </ul>
+      </section>
+
+      <section className="story-section">
+        <h2>6. The Nordic trail and what comes next</h2>
+        <p>
+          Finally, I took Alf out of the blank test room and placed him on a Nordic park path drawn
+          with finer ink lines so his black-and-white silhouette stays front and center: distant
+          hills and pines scrolling at different speeds, wagtails that take flight as he trots past
+          (making his ears perk up), grass bending under his paws, and butterflies that drift over
+          to circle your finger if you hold your hand on screen.
+        </p>
+        <p>
+          Finger luring was our first experiment in button-free mobile interaction; next on the list
+          is letting Alf respond to voice commands. If you want to peek at the code and math
+          underneath, the whole project is open on{" "}
+          <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
+            GitHub (akalfas/alf)
+          </a>
+          .
+        </p>
+
+        <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} lang="en" />
+
+        <div className="story-cta-box">
+          <div>
+            <strong>Take Alf out on the fullscreen trail</strong>
+            <p>
+              On a phone, open the main stage and turn your screen sideways: hold your finger in
+              front of Alf so he walks side by side with you, lift up for Sit, lower toward the
+              ground for Lie down, or tap him to toss a treat.
+            </p>
+          </div>
+          <a
+            href="/"
+            className="story-cta-btn"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenStage();
+            }}
+          >
+            Open fullscreen stage
+          </a>
+        </div>
+      </section>
+    </article>
   );
 }

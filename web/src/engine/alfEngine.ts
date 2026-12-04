@@ -230,6 +230,7 @@ export class AlfInteractiveEngine {
   handheldCamera = true;
   autoTrainer = false;
   onboardingEnabled = true;
+  lang: "ro" | "en" = "ro";
   farPlaneStyle: FarPlaneStyle = "white_uniform";
 
   // 3-step interactive visual guide ("Monument Valley / Alto" style), permanently dismissed once completed
@@ -1559,7 +1560,11 @@ export class AlfInteractiveEngine {
       ctx.save();
       ctx.font = `700 ${Math.max(13, Math.round(18 * sc * 2.2))}px "Fraunces", serif`;
       ctx.fillStyle = `rgba(54, 118, 72, ${a.toFixed(3)})`;
-      ctx.fillText("Bravo, Alf!", nosePxX - 24, nosePxY - 36 * sc - (1 - a) * 18);
+      ctx.fillText(
+        this.lang === "en" ? "Good boy, Alf!" : "Bravo, Alf!",
+        nosePxX - 24,
+        nosePxY - 36 * sc - (1 - a) * 18
+      );
       ctx.restore();
     }
 
@@ -1638,7 +1643,9 @@ export class AlfInteractiveEngine {
         W,
         0.5 * W,
         Math.max(46, 0.14 * H),
-        "Bravo! Atinge-l pe Alf pentru recompensă sau mângâie-l pe spate",
+        this.lang === "en"
+          ? "Nice! Tap Alf to toss a treat or stroke his back"
+          : "Bravo! Atinge-l pe Alf pentru recompensă sau mângâie-l pe spate",
         3,
         a
       );
@@ -1686,7 +1693,10 @@ export class AlfInteractiveEngine {
       if (Math.abs(xEnd - xStart) < 75) {
         xStart = clampX(xEnd - dir * 85);
       }
-      label = "Ține apăsat și trage înainte · La pas";
+      label =
+        this.lang === "en"
+          ? "Hold and drag forward · Walk"
+          : "Ține apăsat și trage înainte · La pas";
     } else if (this.tutorialStep === 1) {
       const refX = anchorToFinger ? clampX(this.pointerX) : clampX(nosePxX + dir * Math.max(125, 0.80 * spinePx));
       const refY = anchorToFinger ? clampY(this.pointerY) : midCorridorY;
@@ -1694,7 +1704,11 @@ export class AlfInteractiveEngine {
       yStart = refY;
       xEnd = refX;
       yEnd = clampY(Math.min(refY - Math.max(76, 0.52 * spinePx), this.lastGroundNearPxY - 1.06 * spinePx));
-      label = anchorToFinger ? "Acum ridică degetul în sus · Șezi" : "Ține apăsat și ridică în sus · Șezi";
+      if (this.lang === "en") {
+        label = anchorToFinger ? "Now lift your finger up · Sit" : "Hold and lift up · Sit";
+      } else {
+        label = anchorToFinger ? "Acum ridică degetul în sus · Șezi" : "Ține apăsat și ridică în sus · Șezi";
+      }
     } else {
       const refX = anchorToFinger ? clampX(this.pointerX) : clampX(nosePxX + dir * Math.max(120, 0.76 * spinePx));
       const refY = anchorToFinger ? clampY(this.pointerY) : midCorridorY - 0.12 * spinePx;
@@ -1702,7 +1716,11 @@ export class AlfInteractiveEngine {
       yStart = refY;
       xEnd = refX;
       yEnd = clampY(this.lastGroundNearPxY - Math.max(24, 0.14 * spinePx));
-      label = anchorToFinger ? "Coboară degetul spre pământ · Culcat" : "Ține apăsat și coboară jos · Culcat";
+      if (this.lang === "en") {
+        label = anchorToFinger ? "Lower toward the ground · Lie down" : "Hold and lower down · Lie down";
+      } else {
+        label = anchorToFinger ? "Coboară degetul spre pământ · Culcat" : "Ține apăsat și coboară jos · Culcat";
+      }
     }
 
     const gx = xStart + (xEnd - xStart) * u;
