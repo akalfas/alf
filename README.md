@@ -31,72 +31,9 @@ Training a small keyword spotter in `pipeline/kws/` kept everything on the phone
 
 This experimental (`Beta`) voice mode has its own trade-offs. Running the `592 KB` model in the browser pulls in the `onnxruntime-web` WebAssembly runtime (`~3.8 MB` gzipped), which the app loads lazily only after you tap the microphone button so regular visitors download nothing extra. Adding a sixth command means recording or synthesizing samples in Python and re-exporting the `.onnx` file (~90 seconds on a laptop) instead of adding a string to a JavaScript array. Even during early testing with a friend, synthetic voices pronounced *"Stop"* with an American vowel and missed his crisp Romanian `[stop]` until I regenerated the samples with Romanian phonetic context. Loud street wind can still trip the detector up, and in-app browsers inside LinkedIn or WhatsApp on phones block microphone access until you open the link in Safari or Chrome.
 
-## Project layout
+## Running the web app
 
-```text
-.
-├── .env.example                         # Optional API key template for synthetic voice generation
-├── docs/
-│   └── alf-preview.jpg                  # Street photo vs. inked scene comparison
-├── scripts/
-│   └── start_iphone_https.sh            # Local Cloudflare HTTPS tunnel for testing mic on iPhone
-├── pipeline/                            # Offline Python scripts (motion rig + voice model)
-│   ├── samples/
-│   │   └── alf_street_8s.mp4            # 8-second street clip of Alf used as input
-│   ├── assets/
-│   │   ├── alf-mers-1-contur.svg        # Initial traced silhouette
-│   │   └── alf-clean-contur.svg         # Cleaned-up standing illustration (22 KB)
-│   ├── poses/
-│   │   ├── alf_IMG_3333_pose.json       # Body points extracted from Alf's walk
-│   │   └── sample_dog_side_pose.json
-│   ├── infer_pose.py                    # Detects the 17 body points in each video frame
-│   ├── camera_motion.py                 # Removes handheld camera movement using the asphalt
-│   ├── kinematics.py                    # Smooths noisy frames and keeps paws planted on the ground
-│   ├── build_clean_alf_svg.py           # Smooths curves and prepares the clean standing SVG
-│   ├── skinned_alf.py                   # Connects the SVG outline to the 24-bone skeleton
-│   ├── alf_dresaj.py                    # Blends walking with Stand, Sit, and Lie Down poses
-│   ├── export_web_rig.py                # Exports web/public/alf_rig_bundle.json (244 KB)
-│   ├── kws/                             # 5-command Romanian voice spotter (PyTorch -> 592 KB ONNX)
-│   │   ├── config.py                    # 16 kHz / 40-Mel / 1,000 ms window constants
-│   │   ├── dsp.py                       # Causal Log-Mel extractor mirrored in TypeScript
-│   │   ├── model.py                     # Dilated depthwise-separable Conv1d + 4-head attention net
-│   │   ├── generate_synthetic.py        # Multi-speaker Romanian TTS + phonetic confuser generator
-│   │   ├── dataset.py                   # Pitch, vocal-tract, room, and noise augmentations
-│   │   ├── train.py                     # Training loop with macro-F1 checkpointing
-│   │   └── export_and_verify.py         # Single-file FP32 ONNX export + parity fixture generator
-│   └── requirements.txt
-└── web/                                 # React + TypeScript + Canvas 2D web app
-    ├── DESIGN.md                        # Color palette and typography notes
-    ├── vite.config.ts                   # Serves and copies single-threaded ORT WASM to /ort/*
-    ├── wrangler.jsonc                   # Cloudflare Workers Static Assets config for alf.cotlacot.ro
-    ├── public/
-    │   ├── _headers                     # Cache-Control and security headers
-    │   ├── alf_rig_bundle.json          # Precomputed rig and walk cycle loaded by the browser
-    │   ├── collector.html               # Mobile 16 kHz WAV recorder for real voice training clips
-    │   ├── models/                      # alf_kws_ro.onnx (592 KB), mel_filterbank.json, demo clips
-    │   └── story/                       # Short clips and images for /story and /povestea
-    ├── src/
-    │   ├── App.tsx                      # Main trail stage, touch luring, and mobile controls
-    │   ├── styles.css                   # Warm paper / terracotta / forest design tokens and layout
-    │   ├── engine/
-    │   │   ├── alfEngine.ts             # Animation loop, touch luring, and 3-step visual guide
-    │   │   ├── nordicScenery.ts         # Scrolling Nordic trail, trees, birds, and butterflies
-    │   │   └── haptics.ts               # Tactile step and posture feedback for Android and iOS
-    │   ├── voice/
-    │   │   ├── AlfVoiceEngine.ts        # WebKit mic session, WakeLock, and live signal verification
-    │   │   ├── dsp/logMel.ts            # Zero-allocation TypeScript Log-Mel extractor
-    │   │   ├── worklet/alfAudioWorklet.ts # <30 ms voice-onset ear reflex + 16 kHz ring buffer
-    │   │   ├── worker/kwsWorker.ts      # 35 ms streaming ONNX Runtime Web WASM classifier
-    │   │   └── demo/VoiceLabPage.tsx    # Live spectrogram/probability harness (/voice-lab)
-    │   └── story/
-    │       ├── StoryPage.tsx            # Making-of article (/story in EN, /povestea in RO)
-    │       └── StoryWidgets.tsx         # Interactive joint-bending, X-Ray, and embedded voice stage
-    └── tests/
-        ├── fixtures/parity_fixture.json # Reference tensors exported from Python
-        └── parity.test.ts               # Verifies < 1e-4 logit parity between Python and browser WASM
-```
-
-## Running the web app locally
+You only need **Node.js 20+** to run the web app locally. Both the precomputed character rig (`web/public/alf_rig_bundle.json`) and the trained voice model (`web/public/models/alf_kws_ro.onnx`) are already committed, so Python is not required unless you want to rebuild the rig or retrain the voice model.
 
 ```bash
 cd web
@@ -104,36 +41,50 @@ npm install
 npm run dev
 ```
 
-Then open `http://localhost:5173/` in your browser (or open the local network URL on your phone in Landscape).
+Open `http://localhost:5173/` in your browser. Available routes:
 
-To run the Python-to-WebAssembly voice parity test suite:
+- `/` : main Nordic trail stage (touch luring and `Beta` Romanian voice commands)
+- `/story` and `/povestea` : making-of article in English and Romanian with interactive joint and skeleton demos
+- `/voice-lab` : live diagnostic page showing microphone vocal-band levels, 7-class probabilities, inference latency, and synthetic test buttons that work without a microphone
+- `/collector.html` : mobile 16 kHz WAV recorder that exports labeled `.zip` archives for training
+
+### Testing on a phone (HTTPS required for microphone)
+
+Mobile browsers (especially iOS Safari) block `getUserMedia` microphone access over plain local-network `http://192.168.x.x:5173` URLs. To test touch haptics and voice commands on a real phone, run the helper script from the repository root:
+
+```bash
+./scripts/start_iphone_https.sh
+```
+
+It starts Vite (if not already running) and opens a temporary `https://*.trycloudflare.com` HTTPS tunnel you can open directly in Safari or Chrome on your phone.
+
+### Tests, production build, and deployment
 
 ```bash
 cd web
-npm test
+npm test        # Verifies < 1e-4 logit parity between Python and onnxruntime-web WASM
+npm run build   # Typechecks and builds static assets into web/dist/
 ```
 
-To build for production or deploy to Cloudflare:
+`npm run deploy` deploys `web/dist/` to Cloudflare Workers Static Assets via Wrangler. Before running it on your own fork, sign in with `npx wrangler login` and update `web/wrangler.jsonc` (either replace the `alf.cotlacot.ro` custom domain route with your own domain, or remove `routes` and set `"workers_dev": true`).
 
-```bash
-cd web
-npm run build
-npm run deploy
-```
+## Rebuilding the character rig (optional, Python 3.11+)
 
-## Rebuilding the rig from the Python scripts
-
-If you change the SVG drawing or want to re-export `alf_rig_bundle.json`:
+Set up a Python virtual environment from the repository root (tested on Python 3.13):
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r pipeline/requirements.txt
+```
 
+If you edit the standing vector illustration (`pipeline/assets/alf-clean-contur.svg`) or movement blending rules (`pipeline/skinned_alf.py`, `pipeline/alf_dresaj.py`), re-export the browser bundle with:
+
+```bash
 .venv/bin/python pipeline/build_clean_alf_svg.py
 .venv/bin/python pipeline/export_web_rig.py
 ```
 
-If you want to re-run body-point tracking on the included street clip (or try your own side-view clip of a dog):
+If you also want to re-run 17-keypoint dog pose tracking from video (`pipeline/poses/alf_IMG_3333_pose.json` is already precomputed in the repo; the first run downloads ~1.2 GB of Faster R-CNN and `usyd-community/vitpose-base-ap10k` weights from Hugging Face):
 
 ```bash
 .venv/bin/python pipeline/infer_pose.py \
@@ -141,18 +92,31 @@ If you want to re-run body-point tracking on the included street clip (or try yo
   --output pipeline/poses/alf_IMG_3333_pose.json
 ```
 
-## Retraining the Romanian voice model (optional)
+## Retraining the Romanian voice model (optional, Python 3.11+)
 
-The pre-trained `592 KB` model (`web/public/models/alf_kws_ro.onnx`) is already included in the repository, while raw recorded voice clips stay local in gitignored `pipeline/kws/data/`. To record your own clips on a phone over HTTPS, run `./scripts/start_iphone_https.sh` and open `/collector.html`, then train and re-export:
+Raw voice recordings and checkpoints live in gitignored `pipeline/kws/data/` and `pipeline/kws/checkpoints/`.
 
-```bash
-# Optional: generate synthetic Romanian speaker variations (uses GEMINI_API_KEY from .env)
-.venv/bin/python -m pipeline.kws.generate_synthetic
+1. **Quick smoke test (no recordings or API keys needed):** verifies the full PyTorch training loop, FP32 ONNX export, and browser parity fixture generation on synthetic dummy data:
 
-# Train checkpoint and export ONNX + browser parity fixtures
-.venv/bin/python -m pipeline.kws.train
-.venv/bin/python -m pipeline.kws.export_and_verify
-```
+   ```bash
+   .venv/bin/python -m pipeline.kws.train --smoke-test
+   ```
+
+2. **Record real voice clips:** start `./scripts/start_iphone_https.sh`, open `<tunnel-url>/collector.html` on your phone, record indoor and ambient clips for the five commands plus background speech/noise, and drop the exported `.zip` file into `pipeline/kws/data/real/` (`train.py` unpacks collector `.zip` archives automatically).
+
+3. **Generate synthetic speaker variations (optional):** copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and synthesize multi-speaker Romanian clips and phonetic confusers into `pipeline/kws/data/synthetic/`:
+
+   ```bash
+   cp .env.example .env
+   .venv/bin/python -m pipeline.kws.generate_synthetic
+   ```
+
+4. **Train and export to `web/public/models/`:** trains `RomanianKWSNet` (on Apple Silicon `mps`, `cuda`, or `cpu`), exports `alf_kws_ro.onnx` and `mel_filterbank.json`, and updates `web/tests/fixtures/parity_fixture.json`:
+
+   ```bash
+   .venv/bin/python -m pipeline.kws.train --epochs 45 --width 96
+   cd web && npm test
+   ```
 
 ## License
 
