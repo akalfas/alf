@@ -198,12 +198,13 @@ class LogMelExtractorTorch(torch.nn.Module):
 def trim_silence(
     waveform: np.ndarray,
     sample_rate: int = SAMPLE_RATE,
-    top_db: float = TRIM_TOP_DB,
-    collar_ms: float = TRIM_COLLAR_MS,
+    top_db: float = 20.0,
+    collar_ms: float = 30.0,
 ) -> np.ndarray:
-    """Trim leading and trailing silence using a short-term RMS envelope with a soft collar.
+    """Trim leading and trailing silence using an adaptive noise-floor + RMS envelope.
 
-    Preserves soft initial Romanian sibilants/plosives (`Ș`, `P`, `C`) via `collar_ms`.
+    Uses `max(peak * 10^(-top_db/20), p15_noise_floor * 2.8)` so 350 ms VAD pre/post-rolls
+    on indoor/outdoor mobile mics are cleanly stripped while `collar_ms` protects `Ș`, `P`, `C`.
     """
     x = np.asarray(waveform, dtype=np.float32).reshape(-1)
     if x.size == 0:
@@ -222,7 +223,8 @@ def trim_silence(
     if peak_rms < 1e-5:
         return x
 
-    threshold = peak_rms * (10.0 ** (-top_db / 20.0))
+    noise_floor = float(np.percentile(rms, 15))
+    threshold = max(peak_rms * (10.0 ** (-top_db / 20.0)), noise_floor * 2.8)
     active = np.flatnonzero(rms >= threshold)
     if active.size == 0:
         return x

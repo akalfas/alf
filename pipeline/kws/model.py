@@ -68,18 +68,32 @@ class ResDSConvSEBlock(nn.Module):
 
 
 class TemporalAttentionPooling(nn.Module):
-    """Learns to focus sharply on the right-aligned spoken command frames."""
+    """Multi-head temporal attention pooling (4 heads) preserving onset + coda syllables.
 
-    def __init__(self, channels: int) -> None:
+    Single-head pooling collapses disyllabic Romanian words onto the loud stressed final
+    syllable (confusing `mân-CAT` / `căl-CAT` with `cul-CAT`). Four independent temporal
+    attention heads let separate heads lock onto the initial consonant/vowel (`cul-`),
+    medial cluster (`-lc-`), and final stressed syllable (`-cat`).
+    """
+
+    def __init__(self, channels: int, num_heads: int = 4) -> None:
         super().__init__()
-        self.attn_proj = nn.Conv1d(channels, 1, kernel_size=1)
+        self.num_heads = num_heads
+        self.attn_proj = nn.Conv1d(channels, num_heads, kernel_size=1)
+        self.out_proj = nn.Sequential(
+            nn.Linear(channels * num_heads, channels, bias=False),
+            nn.BatchNorm1d(channels),
+            nn.SiLU(),
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x: [B, C, T] -> weights: [B, 1, T]
+        # x: [B, C, T] -> weights: [B, H, T]
         scores = self.attn_proj(x)
         weights = torch.softmax(scores, dim=-1)
-        pooled = torch.sum(x * weights, dim=-1)  # [B, C]
-        return pooled
+        # [B, H, T] @ [B, T, C] -> [B, H, C]
+        multi_pooled = torch.matmul(weights, x.transpose(-1, -2))
+        flat = multi_pooled.reshape(x.shape[0], -1)
+        return self.out_proj(flat)
 
 
 class RomanianKWSNet(nn.Module):

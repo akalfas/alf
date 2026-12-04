@@ -28,54 +28,37 @@ const INITIAL_PROBS: Record<KwsClassName, number> = {
   noise: 1,
 };
 
-/** Synthesize 750 ms @ 16 kHz smoke-test archetypes matching `pipeline/kws/dataset.py`. */
-function makeSmokeTestWindow(kind: KwsCommandName): Float32Array {
-  const sr = 16000;
-  const total = 12000;
-  const out = new Float32Array(total);
-  const dur = 0.44;
-  const wordLen = Math.floor(dur * sr);
-  const tailSamples = Math.floor(0.045 * sr);
-  const start = total - tailSamples - wordLen;
-  const f0 = 165.0;
+let demoClipsPromise: Promise<Record<KwsCommandName, Float32Array>> | null = null;
 
-  for (let i = 0; i < total; i++) {
-    out[i] = (Math.random() - 0.5) * 0.008;
+function decodeBase64Pcm16(b64: string): Float32Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
   }
-
-  for (let j = 0; j < wordLen; j++) {
-    const t = j / sr;
-    let s = 0;
-    if (kind === "sezi") {
-      if (t < 0.11) {
-        s = Math.sin(2 * Math.PI * 3900 * t) * 0.35 + (Math.random() - 0.5) * 0.38;
-      } else {
-        s = 0.45 * Math.sin(2 * Math.PI * f0 * t) + 0.30 * Math.sin(2 * Math.PI * 2100 * t);
-      }
-    } else if (kind === "culcat") {
-      const env =
-        Math.exp(-Math.pow(t - dur * 0.25, 2) / 0.006) +
-        0.9 * Math.exp(-Math.pow(t - dur * 0.72, 2) / 0.007);
-      s = env * (0.5 * Math.sin(2 * Math.PI * f0 * t) + 0.35 * Math.sin(2 * Math.PI * 820 * t));
-    } else if (kind === "pas") {
-      if (j < 0.62 * wordLen) {
-        s = 0.55 * Math.sin(2 * Math.PI * f0 * t) + 0.35 * Math.sin(2 * Math.PI * 1150 * t);
-      } else {
-        s = Math.sin(2 * Math.PI * 4600 * t) * 0.32 + (Math.random() - 0.5) * 0.36;
-      }
-    } else {
-      const phase = 2 * Math.PI * (f0 * t + (110.0 * t * t) / dur);
-      s = 0.5 * Math.sin(phase) + 0.3 * Math.sin(2 * phase) + 0.2 * Math.sin(3 * phase);
-    }
-
-    const fade = 160;
-    let win = 1.0;
-    if (j < fade) win = j / fade;
-    else if (wordLen - j < fade) win = (wordLen - j) / fade;
-    out[start + j] += s * win * 0.7;
+  const int16 = new Int16Array(bytes.buffer);
+  const out = new Float32Array(int16.length);
+  for (let i = 0; i < int16.length; i++) {
+    out[i] = int16[i] / 32768.0;
   }
-
   return out;
+}
+
+function loadDemoUtterances(): Promise<Record<KwsCommandName, Float32Array>> {
+  if (!demoClipsPromise) {
+    demoClipsPromise = fetch("/models/demo_utterances.json?v=20261204-final")
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<Record<KwsCommandName, string>>;
+      })
+      .then((raw) => ({
+        sezi: decodeBase64Pcm16(raw.sezi),
+        culcat: decodeBase64Pcm16(raw.culcat),
+        pas: decodeBase64Pcm16(raw.pas),
+        bravo: decodeBase64Pcm16(raw.bravo),
+      }));
+  }
+  return demoClipsPromise;
 }
 
 export default function VoiceLabPage({
@@ -251,8 +234,12 @@ export default function VoiceLabPage({
 
   const handleInjectTest = async (cmd: KwsCommandName) => {
     setErrorMsg(null);
-    const wav = makeSmokeTestWindow(cmd);
-    await voiceEngineRef.current?.injectTestWindow(wav, true);
+    try {
+      const clips = await loadDemoUtterances();
+      await voiceEngineRef.current?.injectTestWindow(clips[cmd], true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const meterPercent = Math.min(100, Math.round(Math.sqrt(telemetry.rms) * 260));
@@ -419,7 +406,7 @@ export default function VoiceLabPage({
 
             <div className="voice-test-strip">
               <span className="voice-sub-note">
-                Simulare directă prin Worker WASM (model smoke-test Faza 1):
+                Simulare directă prin Worker WASM (eșantioane vocale 16 kHz):
               </span>
               <div className="story-inline-btns">
                 {(["sezi", "culcat", "pas", "bravo"] as KwsCommandName[]).map((cmd) => (

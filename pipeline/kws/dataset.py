@@ -161,6 +161,33 @@ def split_real_train_val(
     return train_split, val_split
 
 
+def expand_long_noise_records(records: list[AudioClipRecord]) -> list[AudioClipRecord]:
+    """Slice multi-second `noise` recordings into non-overlapping 750 ms windows AFTER splitting.
+
+    Prevents any group leakage between train and validation while turning an 8-second
+    held-out real ambient recording into 10 independent validation windows.
+    """
+    expanded: list[AudioClipRecord] = []
+    for rec in records:
+        if rec.label != "noise" or rec.waveform.size < WINDOW_SAMPLES * 2:
+            expanded.append(rec)
+            continue
+        n_chunks = rec.waveform.size // WINDOW_SAMPLES
+        for k in range(n_chunks):
+            chunk = rec.waveform[k * WINDOW_SAMPLES : (k + 1) * WINDOW_SAMPLES].copy()
+            expanded.append(
+                AudioClipRecord(
+                    label=rec.label,
+                    class_idx=rec.class_idx,
+                    waveform=chunk,
+                    is_real=rec.is_real,
+                    env=rec.env,
+                    source_path=f"{rec.source_path}#chunk{k:02d}",
+                )
+            )
+    return expanded
+
+
 def _synthesize_ambient_bed(rng: np.random.Generator, length: int = WINDOW_SAMPLES) -> np.ndarray:
     """Procedural pink/wind/footstep room noise bed when real noise clips are scarce."""
     white = rng.standard_normal(length).astype(np.float32)
@@ -247,9 +274,10 @@ class RightAlignedKWSDataset(Dataset):
         f0 = int(rng.integers(0, max(1, out.shape[0] - f_width + 1)))
         out[f0 : f0 + f_width, :] = fill_val
 
-        # 1 time mask (max width 8), strictly sparing the rightmost 15 frames!
-        safe_time_limit = max(1, NUM_FRAMES - 15)  # 58
-        t_width = int(rng.integers(1, 9))
+        # 1 light time mask (max width 4), strictly sparing the rightmost 22 frames so
+        # initial onset syllables (`cul-` vs `mân-` / `căl-`) are never wiped out!
+        safe_time_limit = max(1, NUM_FRAMES - 22)
+        t_width = int(rng.integers(1, 5))
         t0 = int(rng.integers(0, max(1, safe_time_limit - t_width + 1)))
         out[:, t0 : t0 + t_width] = fill_val
         return out
@@ -331,8 +359,10 @@ def build_weighted_sampler(records: list[AudioClipRecord]) -> WeightedRandomSamp
     weights: list[float] = []
     for rec in records:
         w = 1.0 / class_counts[rec.class_idx]
-        if rec.is_real:
-            w *= 3.0
+        if rec.is_real and rec.label != "noise":
+            w *= 5.0
+        elif rec.is_real:
+            w *= 1.5
         if rec.label == "unknown":
             w *= 2.0
         weights.append(float(w))

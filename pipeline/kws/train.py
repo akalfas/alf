@@ -24,19 +24,24 @@ from .config import (
     CLASSES,
     COMMAND_CLASSES,
     COMMAND_PROB_THRESHOLD,
+    INFERENCE_STRIDE_SAMPLES,
     REAL_DATA_DIR,
     SYNTHETIC_DATA_DIR,
     UNKNOWN_MAX_PROB,
+    WINDOW_SAMPLES,
 )
 from .dataset import (
     AudioClipRecord,
     RightAlignedKWSDataset,
     build_weighted_sampler,
     discover_audio_records,
+    expand_long_noise_records,
     generate_smoke_test_samples,
+    load_wav_16k,
     split_real_train_val,
     unpack_collector_zips,
 )
+from .dsp import extract_log_mel_np
 from .export_and_verify import export_onnx_and_fixtures
 from .model import RomanianKWSNet, count_parameters
 
@@ -121,6 +126,79 @@ def format_confusion_matrix(confusion: np.ndarray) -> str:
     return "\n".join(rows)
 
 
+@torch.no_grad()
+def evaluate_streaming_utterances(
+    model: nn.Module,
+    val_raw_records: list[AudioClipRecord],
+    device: torch.device,
+) -> dict:
+    """Simulate browser `kwsWorker.ts` (35 ms stride, 2-frame smoothing, p>=0.85) on raw iPhone WAVs."""
+    model.eval()
+    cmd_total = 0
+    cmd_exact_hits = 0
+    neg_total = 0
+    neg_false_alarms = 0
+    total_stream_seconds = 0.0
+
+    for rec in val_raw_records:
+        if not rec.source_path or rec.source_path.startswith("smoke://"):
+            continue
+        raw = load_wav_16k(Path(rec.source_path))
+        if raw is None:
+            continue
+
+        total_stream_seconds += raw.size / 16000.0
+        # Prepend 750 ms of low-level room floor so causal ring buffer starts warm like live mic
+        padded = np.concatenate([np.zeros(WINDOW_SAMPLES, dtype=np.float32), raw, np.zeros(3200, dtype=np.float32)])
+        prev_probs: np.ndarray | None = None
+        detected_cmds: list[str] = []
+
+        windows = []
+        for end in range(WINDOW_SAMPLES, padded.size + 1, INFERENCE_STRIDE_SAMPLES):
+            win = padded[end - WINDOW_SAMPLES : end]
+            windows.append(extract_log_mel_np(win))
+
+        if not windows:
+            continue
+
+        batch = torch.from_numpy(np.stack(windows, axis=0)).to(device)
+        probs_seq = torch.softmax(model(batch), dim=-1).cpu().numpy()
+
+        cooldown_frames = int(round(0.65 / 0.035))
+        last_fire_step = -999
+
+        for step_idx, curr in enumerate(probs_seq):
+            smoothed = curr if prev_probs is None else 0.5 * (prev_probs + curr)
+            prev_probs = curr
+            best_c = int(np.argmax(smoothed[:4]))
+            if (
+                smoothed[best_c] >= COMMAND_PROB_THRESHOLD
+                and smoothed[4] < UNKNOWN_MAX_PROB
+                and (step_idx - last_fire_step) >= cooldown_frames
+            ):
+                last_fire_step = step_idx
+                detected_cmds.append(CLASSES[best_c])
+
+        if rec.label in COMMAND_CLASSES:
+            cmd_total += 1
+            if detected_cmds and detected_cmds[0] == rec.label:
+                cmd_exact_hits += 1
+        else:
+            neg_total += 1
+            neg_false_alarms += len(detected_cmds)
+
+    hours = max(total_stream_seconds / 3600.0, 1e-6)
+    return {
+        "cmd_utterances": cmd_total,
+        "cmd_exact_streaming_hits": cmd_exact_hits,
+        "cmd_streaming_recall": cmd_exact_hits / max(1, cmd_total),
+        "neg_clips": neg_total,
+        "neg_false_alarms": neg_false_alarms,
+        "false_alarms_per_hour_est": round(neg_false_alarms / hours, 2),
+        "stream_seconds_tested": round(total_stream_seconds, 1),
+    }
+
+
 def run_training(args: argparse.Namespace) -> None:
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -153,8 +231,10 @@ def run_training(args: argparse.Namespace) -> None:
                 "or pass `--smoke-test` for Phase 1."
             )
 
-        # Strict featurization ordering: split real data into train/val BEFORE dataset construction
-        real_train, val_records = split_real_train_val(real_records, val_fraction=0.22, seed=args.seed)
+        # Strict featurization ordering: split real data into train/val BEFORE expanding chunks or augmenting
+        real_train_raw, val_records_raw = split_real_train_val(real_records, val_fraction=0.22, seed=args.seed)
+        real_train = expand_long_noise_records(real_train_raw)
+        val_records = expand_long_noise_records(val_records_raw)
         train_records: list[AudioClipRecord] = real_train + synth_records
         epochs = args.epochs or 40
         print(f"[Alf KWS] Split -> Train: {len(train_records)} ({len(real_train)} real + {len(synth_records)} synth) | Val (100% real): {len(val_records)}")
@@ -175,7 +255,8 @@ def run_training(args: argparse.Namespace) -> None:
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=args.lr * 0.05)
-    criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+    class_weights = torch.tensor([1.0, 1.0, 1.0, 1.0, 1.45, 1.0], dtype=torch.float32, device=device)
+    criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.03)
 
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     best_ckpt = CHECKPOINTS_DIR / ("smoke_best.pt" if args.smoke_test else "alf_kws_best.pt")
@@ -200,7 +281,7 @@ def run_training(args: argparse.Namespace) -> None:
 
         scheduler.step()
         val_metrics = evaluate_validation(model, val_loader, device)
-        score = val_metrics["macro_f1"] - 0.25 * val_metrics["false_trigger_rate_on_negatives"]
+        score = val_metrics["macro_f1"] - 0.60 * val_metrics["false_trigger_rate_on_negatives"]
 
         if score >= best_score:
             best_score = score
@@ -229,6 +310,10 @@ def run_training(args: argparse.Namespace) -> None:
         f"({final_metrics['false_trigger_rate_on_negatives'] * 100:.2f}%)"
     )
     print("\n" + format_confusion_matrix(final_metrics["confusion"]) + "\n")
+
+    if not args.smoke_test:
+        stream_eval = evaluate_streaming_utterances(model, val_records_raw, device)
+        print(f"[Alf KWS] Streaming 35ms simulation on raw iPhone val WAVs: {stream_eval}")
 
     export_info = export_onnx_and_fixtures(model)
     print(
