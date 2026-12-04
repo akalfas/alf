@@ -70,6 +70,7 @@ const ZERO_PROBS: Record<KwsClassName, number> = {
   sezi: 0,
   culcat: 0,
   pas: 0,
+  stop: 0,
   bravo: 0,
   unknown: 0,
   noise: 1,
@@ -106,8 +107,8 @@ export class AlfVoiceEngine {
 
   constructor(options: AlfVoiceEngineOptions = {}) {
     this.options = {
-      modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-prosody",
-      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-prosody",
+      modelUrl: options.modelUrl ?? "/models/alf_kws_4cmd.onnx?v=20261204-5cmd",
+      filterbankUrl: options.filterbankUrl ?? "/models/mel_filterbank.json?v=20261204-5cmd",
       wasmPaths: options.wasmPaths ?? "/ort/",
       commandThreshold: options.commandThreshold ?? 0.84,
       unknownMaxProb: options.unknownMaxProb ?? 0.30,

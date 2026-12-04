@@ -14,6 +14,7 @@ const CLASS_DISPLAY: { key: KwsClassName; label: string; isCommand: boolean }[] 
   { key: "sezi", label: "Șezi", isCommand: true },
   { key: "culcat", label: "Culcat", isCommand: true },
   { key: "pas", label: "Pas", isCommand: true },
+  { key: "stop", label: "Stop", isCommand: true },
   { key: "bravo", label: "Bravo", isCommand: true },
   { key: "unknown", label: "Unknown (capcane)", isCommand: false },
   { key: "noise", label: "Noise (fond)", isCommand: false },
@@ -23,6 +24,7 @@ const INITIAL_PROBS: Record<KwsClassName, number> = {
   sezi: 0,
   culcat: 0,
   pas: 0,
+  stop: 0,
   bravo: 0,
   unknown: 0,
   noise: 1,
@@ -46,7 +48,7 @@ function decodeBase64Pcm16(b64: string): Float32Array {
 
 function loadDemoUtterances(): Promise<Record<KwsCommandName, Float32Array>> {
   if (!demoClipsPromise) {
-    demoClipsPromise = fetch("/models/demo_utterances.json?v=20261204-prosody")
+    demoClipsPromise = fetch("/models/demo_utterances.json?v=20261204-5cmd")
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<Record<KwsCommandName, string>>;
@@ -55,6 +57,7 @@ function loadDemoUtterances(): Promise<Record<KwsCommandName, Float32Array>> {
         sezi: decodeBase64Pcm16(raw.sezi),
         culcat: decodeBase64Pcm16(raw.culcat),
         pas: decodeBase64Pcm16(raw.pas),
+        stop: decodeBase64Pcm16(raw.stop),
         bravo: decodeBase64Pcm16(raw.bravo),
       }));
   }
@@ -114,6 +117,8 @@ export default function VoiceLabPage({
       alf.issueCommand("culcat", false, false, false);
     } else if (ev.command === "pas") {
       alf.issueCommand("la_pas", false, false, false);
+    } else if (ev.command === "stop") {
+      alf.issueCommand("stop", false, false, false);
     } else if (ev.command === "bravo") {
       alf.giveTreat();
       alf.triggerAttentionReflex(1.0 + ev.prosody.enthusiasm * 0.8);
@@ -412,7 +417,7 @@ export default function VoiceLabPage({
                 Simulare directă prin Worker WASM (eșantioane vocale 16 kHz):
               </span>
               <div className="story-inline-btns">
-                {(["sezi", "culcat", "pas", "bravo"] as KwsCommandName[]).map((cmd) => (
+                {(["sezi", "culcat", "pas", "stop", "bravo"] as KwsCommandName[]).map((cmd) => (
                   <button
                     key={cmd}
                     type="button"

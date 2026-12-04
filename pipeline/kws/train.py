@@ -21,6 +21,7 @@ from torch.utils.data import DataLoader
 
 from .config import (
     CHECKPOINTS_DIR,
+    CLASS_TO_IDX,
     CLASSES,
     COMMAND_CLASSES,
     COMMAND_PROB_THRESHOLD,
@@ -90,7 +91,7 @@ def evaluate_validation(
             if int(yt) >= len(COMMAND_CLASSES):  # `unknown` or `noise`
                 non_command_samples += 1
                 best_cmd_prob = float(np.max(pr[: len(COMMAND_CLASSES)]))
-                unk_prob = float(pr[4])
+                unk_prob = float(pr[CLASS_TO_IDX["unknown"]])
                 if best_cmd_prob >= COMMAND_PROB_THRESHOLD and unk_prob < UNKNOWN_MAX_PROB:
                     false_command_triggers += 1
 
@@ -167,13 +168,15 @@ def evaluate_streaming_utterances(
         cooldown_frames = int(round(0.65 / 0.035))
         last_fire_step = -999
 
+        unk_idx = CLASS_TO_IDX["unknown"]
+        num_cmds = len(COMMAND_CLASSES)
         for step_idx, curr in enumerate(probs_seq):
             smoothed = curr if prev_probs is None else 0.5 * (prev_probs + curr)
             prev_probs = curr
-            best_c = int(np.argmax(smoothed[:4]))
+            best_c = int(np.argmax(smoothed[:num_cmds]))
             if (
                 smoothed[best_c] >= COMMAND_PROB_THRESHOLD
-                and smoothed[4] < UNKNOWN_MAX_PROB
+                and smoothed[unk_idx] < UNKNOWN_MAX_PROB
                 and (step_idx - last_fire_step) >= cooldown_frames
             ):
                 last_fire_step = step_idx
@@ -242,9 +245,20 @@ def run_training(args: argparse.Namespace) -> None:
             real_train_raw, val_records_raw = split_real_train_val(real_records, val_fraction=0.22, seed=args.seed)
             real_train = expand_long_noise_records(real_train_raw)
             val_records = expand_long_noise_records(val_records_raw)
-        train_records: list[AudioClipRecord] = real_train + synth_records
+        # Reserve 12 held-out synthetic clips for any command class missing real recordings (e.g. `stop`)
+        real_labels_present = {r.label for r in val_records}
+        synth_train: list[AudioClipRecord] = []
+        heldout_counts: dict[str, int] = {}
+        for srec in synth_records:
+            if srec.label in COMMAND_CLASSES and srec.label not in real_labels_present and heldout_counts.get(srec.label, 0) < 12:
+                val_records.append(srec)
+                heldout_counts[srec.label] = heldout_counts.get(srec.label, 0) + 1
+            else:
+                synth_train.append(srec)
+
+        train_records: list[AudioClipRecord] = real_train + synth_train
         epochs = args.epochs or 40
-        print(f"[Alf KWS] Split -> Train: {len(train_records)} ({len(real_train)} real + {len(synth_records)} synth) | Val (100% real): {len(val_records)}")
+        print(f"[Alf KWS] Split -> Train: {len(train_records)} ({len(real_train)} real + {len(synth_train)} synth) | Val: {len(val_records)}")
 
     noise_pool_train = [r.waveform for r in train_records if r.label == "noise"]
     noise_pool_val = [r.waveform for r in val_records if r.label == "noise"]
@@ -264,7 +278,10 @@ def run_training(args: argparse.Namespace) -> None:
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=args.lr * 0.05)
-    class_weights = torch.tensor([1.0, 1.05, 1.0, 1.0, 1.12, 1.0], dtype=torch.float32, device=device)
+    cw = [1.0] * len(CLASSES)
+    cw[CLASS_TO_IDX["culcat"]] = 1.05
+    cw[CLASS_TO_IDX["unknown"]] = 1.12
+    class_weights = torch.tensor(cw, dtype=torch.float32, device=device)
     criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.02)
 
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)

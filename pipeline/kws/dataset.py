@@ -390,21 +390,25 @@ class RightAlignedKWSDataset(Dataset):
 
 
 def build_weighted_sampler(records: list[AudioClipRecord]) -> WeightedRandomSampler:
-    """Upweight real human recordings 3x and class `unknown` 2x to suppress false positives."""
-    class_counts = np.zeros(len(CLASSES), dtype=np.float64)
-    for rec in records:
-        class_counts[rec.class_idx] += 1.0
-    class_counts = np.maximum(class_counts, 1.0)
+    """Balance all 7 classes equally (with 1.7x on `unknown`), while upweighting real clips 5x within each class."""
+    raw_weights = np.zeros(len(records), dtype=np.float64)
+    class_weight_sums = np.zeros(len(CLASSES), dtype=np.float64)
+
+    for i, rec in enumerate(records):
+        within_w = 5.0 if (rec.is_real and rec.label != "noise") else 1.0
+        raw_weights[i] = within_w
+        class_weight_sums[rec.class_idx] += within_w
+
+    class_weight_sums = np.maximum(class_weight_sums, 1e-8)
+    target_class_share = {
+        "unknown": 1.7,
+        "noise": 1.1,
+    }
 
     weights: list[float] = []
-    for rec in records:
-        w = 1.0 / class_counts[rec.class_idx]
-        if rec.is_real and rec.label != "noise":
-            w *= 5.0
-        elif rec.is_real:
-            w *= 1.5
-        if rec.label == "unknown":
-            w *= 2.0
+    for i, rec in enumerate(records):
+        cls_share = target_class_share.get(rec.label, 1.0)
+        w = cls_share * (raw_weights[i] / class_weight_sums[rec.class_idx])
         weights.append(float(w))
 
     return WeightedRandomSampler(weights=weights, num_samples=len(records), replacement=True)
@@ -447,6 +451,15 @@ def generate_smoke_test_samples(
             noise = rng.standard_normal(n - s_start).astype(np.float32)
             b, a = scipy.signal.butter(3, 3600.0 / 8000.0, btype="high")
             sig[s_start:] = scipy.signal.lfilter(b, a, noise).astype(np.float32) * 0.4
+        elif label == "stop":
+            # Initial sibilant-plosive 'st-' + rounded mid-back 'o' + abrupt stop '-p'
+            st_len = int(0.14 * SAMPLE_RATE)
+            sig = np.zeros(n, dtype=np.float32)
+            noise = rng.standard_normal(st_len).astype(np.float32)
+            b, a = scipy.signal.butter(3, 3200.0 / 8000.0, btype="high")
+            sig[:st_len] = scipy.signal.lfilter(b, a, noise).astype(np.float32) * 0.42
+            vt = t[st_len:]
+            sig[st_len:] = 0.52 * np.sin(2 * np.pi * f0 * vt) + 0.36 * np.sin(2 * np.pi * 520.0 * vt)
         elif label == "bravo":
             # Rising F0 contour + rich low-mid harmonics ('bra-vo!')
             chirp_phase = 2 * np.pi * (f0 * t + 110.0 * (t**2) / max(dur, 0.1))

@@ -7,18 +7,31 @@ import * as ort from "onnxruntime-web/wasm";
 import { LogMelExtractor, MelFilterbankConfig } from "../dsp/logMel";
 import type { ProsodySummary } from "../worklet/alfAudioWorklet";
 
-export type KwsClassName = "sezi" | "culcat" | "pas" | "bravo" | "unknown" | "noise";
+export type KwsClassName =
+  | "sezi"
+  | "culcat"
+  | "pas"
+  | "stop"
+  | "bravo"
+  | "unknown"
+  | "noise";
 
 export const KWS_CLASSES: readonly KwsClassName[] = [
   "sezi",
   "culcat",
   "pas",
+  "stop",
   "bravo",
   "unknown",
   "noise",
 ] as const;
 
-export type KwsCommandName = "sezi" | "culcat" | "pas" | "bravo";
+export type KwsCommandName = "sezi" | "culcat" | "pas" | "stop" | "bravo";
+
+const NUM_CLASSES = 7;
+const NUM_COMMANDS = 5;
+const IDX_UNKNOWN = 5;
+const IDX_NOISE = 6;
 
 export interface WorkerInitMessage {
   type: "INIT";
@@ -94,25 +107,25 @@ let commandThreshold = 0.84;
 let unknownMaxProb = 0.30;
 let cooldownMs = 650;
 
-const prevProbs1 = new Float32Array(6);
-const prevProbs2 = new Float32Array(6);
+const prevProbs1 = new Float32Array(NUM_CLASSES);
+const prevProbs2 = new Float32Array(NUM_CLASSES);
 let histFrames = 0;
-const lastCommandFiredAt = new Float64Array(4);
+const lastCommandFiredAt = new Float64Array(NUM_COMMANDS);
 let busy = false;
 
 function softmaxInto(logits: ArrayLike<number>, out: Float32Array): void {
   let maxVal = -Infinity;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < NUM_CLASSES; i++) {
     if (logits[i] > maxVal) maxVal = logits[i];
   }
   let sum = 0.0;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < NUM_CLASSES; i++) {
     const e = Math.exp(logits[i] - maxVal);
     out[i] = e;
     sum += e;
   }
   const inv = 1.0 / Math.max(sum, 1e-12);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < NUM_CLASSES; i++) {
     out[i] *= inv;
   }
 }
@@ -122,14 +135,15 @@ function toProbRecord(arr: Float32Array): Record<KwsClassName, number> {
     sezi: arr[0],
     culcat: arr[1],
     pas: arr[2],
-    bravo: arr[3],
-    unknown: arr[4],
-    noise: arr[5],
+    stop: arr[3],
+    bravo: arr[4],
+    unknown: arr[5],
+    noise: arr[6],
   };
 }
 
-const currProbs = new Float32Array(6);
-const smoothedProbs = new Float32Array(6);
+const currProbs = new Float32Array(NUM_CLASSES);
+const smoothedProbs = new Float32Array(NUM_CLASSES);
 
 async function handleInit(msg: WorkerInitMessage): Promise<void> {
   if (typeof msg.commandThreshold === "number") commandThreshold = msg.commandThreshold;
@@ -195,7 +209,7 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
       smoothedProbs.set(currProbs);
       histFrames = 1;
     } else if (histFrames === 1) {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < NUM_CLASSES; i++) {
         smoothedProbs[i] = 0.5 * (prevProbs1[i] + currProbs[i]);
       }
       prevProbs2.set(prevProbs1);
@@ -204,7 +218,7 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
     } else {
       // 3-frame moving average (105 ms across 15-165 ms plateau) prevents mid-word partial triggers
       const inv3 = 1.0 / 3.0;
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < NUM_CLASSES; i++) {
         smoothedProbs[i] = (prevProbs2[i] + prevProbs1[i] + currProbs[i]) * inv3;
         prevProbs2[i] = prevProbs1[i];
         prevProbs1[i] = currProbs[i];
@@ -238,7 +252,7 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
     if (tailPeak >= 0.0018 || msg.bypassSmoothing) {
       let bestIdx = 0;
       let bestProb = smoothedProbs[0];
-      for (let c = 1; c < 4; c++) {
+      for (let c = 1; c < NUM_COMMANDS; c++) {
         if (smoothedProbs[c] > bestProb) {
           bestProb = smoothedProbs[c];
           bestIdx = c;
@@ -248,8 +262,8 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
       const now = performance.now();
       if (
         bestProb >= commandThreshold &&
-        smoothedProbs[4] < unknownMaxProb &&
-        smoothedProbs[5] < 0.30 &&
+        smoothedProbs[IDX_UNKNOWN] < unknownMaxProb &&
+        smoothedProbs[IDX_NOISE] < 0.30 &&
         now - lastCommandFiredAt[bestIdx] >= cooldownMs
       ) {
         lastCommandFiredAt[bestIdx] = now;

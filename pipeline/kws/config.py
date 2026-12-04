@@ -20,16 +20,17 @@ ONNX_FILENAME = "alf_kws_4cmd.onnx"
 FILTERBANK_FILENAME = "mel_filterbank.json"
 PARITY_FIXTURE_FILENAME = "parity_fixture.json"
 
-# Target vocabulary (6 classes total)
+# Target vocabulary (7 classes total: 5 commands + unknown + noise)
 CLASSES: tuple[str, ...] = (
     "sezi",
     "culcat",
     "pas",
+    "stop",
     "bravo",
     "unknown",
     "noise",
 )
-COMMAND_CLASSES: tuple[str, ...] = ("sezi", "culcat", "pas", "bravo")
+COMMAND_CLASSES: tuple[str, ...] = ("sezi", "culcat", "pas", "stop", "bravo")
 CLASS_TO_IDX: dict[str, int] = {name: idx for idx, name in enumerate(CLASSES)}
 IDX_TO_CLASS: dict[int, str] = {idx: name for idx, name in enumerate(CLASSES)}
 
@@ -38,6 +39,7 @@ COMMAND_TEXT_VARIANTS: dict[str, list[str]] = {
     "sezi": ["Șezi!", "Șezi.", "Șezi", "Alf, șezi!", "Hai, șezi!"],
     "culcat": ["Culcat!", "Culcat.", "Culcat", "Alf, culcat!", "Hai, culcat!"],
     "pas": ["Pas!", "Pas.", "Pas", "La pas!", "Hai, pas!"],
+    "stop": ["Stop!", "Stop.", "Stop", "stoop", "Stop, Alf!", "stop..."],
     "bravo": ["Bravo!", "Bravo.", "Braaavo!", "Bravo, băiatu!", "Bravo, Alf!"],
 }
 
@@ -82,6 +84,20 @@ HARD_NEGATIVES_BY_TARGET: dict[str, list[str]] = {
         "pa",
         "vas",
         "masă",
+    ],
+    "stop": [
+        "tot",
+        "opt",
+        "loc",
+        "pot",
+        "foc",
+        "joc",
+        "scos",
+        "stau",
+        "stol",
+        "stoc",
+        "top",
+        "hop",
     ],
     "bravo": [
         "vreau",

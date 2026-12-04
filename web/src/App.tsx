@@ -223,6 +223,9 @@ export function App() {
       } else if (ev.command === "pas") {
         eng.issueCommand("la_pas", false, false, false);
         spokenDisplay = "LA PAS!";
+      } else if (ev.command === "stop") {
+        eng.issueCommand("stop", false, false, false);
+        spokenDisplay = "STOP!";
       } else if (ev.command === "bravo") {
         eng.giveTreat();
         eng.triggerAttentionReflex(1.0 + ev.prosody.enthusiasm * 0.8);
