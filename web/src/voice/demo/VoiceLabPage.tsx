@@ -48,7 +48,7 @@ function decodeBase64Pcm16(b64: string): Float32Array {
 
 function loadDemoUtterances(): Promise<Record<KwsCommandName, Float32Array>> {
   if (!demoClipsPromise) {
-    demoClipsPromise = fetch("/models/demo_utterances.json?v=20261204-tudor")
+    demoClipsPromise = fetch("/models/demo_utterances.json?v=20261205-v2")
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<Record<KwsCommandName, string>>;

@@ -58,7 +58,7 @@ export function AntiPinchWidget({ lang = "ro" }: { lang?: StoryLang }) {
       ctx.clearRect(0, 0, W, H);
 
       // Warm paper background
-      ctx.fillStyle = "#F8F5EC";
+      ctx.fillStyle = "rgb(248, 245, 236)";
       ctx.fillRect(0, 0, W, H);
 
       // Subtle technical notebook grid
@@ -174,17 +174,17 @@ export function AntiPinchWidget({ lang = "ro" }: { lang?: StoryLang }) {
       };
 
       if (mode === "lbs") {
-        drawLimbShape(false, "#F9F6EE", "#B84A27", false, 3.0);
+        drawLimbShape(false, "rgb(249, 246, 238)", "rgb(184, 74, 39)", false, 3.0);
       } else if (mode === "dqs") {
-        drawLimbShape(true, "#F9F6EE", "#262320", false, 3.2);
+        drawLimbShape(true, "rgb(249, 246, 238)", "rgb(38, 35, 32)", false, 3.2);
       } else {
         // Side-by-side overlay mode: draw the solid corrected shape + dashed pinched LBS contour inside!
-        drawLimbShape(true, "#F9F6EE", "#262320", false, 3.2);
-        drawLimbShape(false, "rgba(200, 90, 48, 0.14)", "#C2522B", true, 2.2);
+        drawLimbShape(true, "rgb(249, 246, 238)", "rgb(38, 35, 32)", false, 3.2);
+        drawLimbShape(false, "rgba(200, 90, 48, 0.14)", "rgb(194, 82, 43)", true, 2.2);
       }
 
       // Draw the 2 bones and the joint pivot
-      ctx.strokeStyle = "#1F6FEB";
+      ctx.strokeStyle = "rgb(31, 111, 235)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(a0x, a0y);
@@ -197,8 +197,8 @@ export function AntiPinchWidget({ lang = "ro" }: { lang?: StoryLang }) {
         [jointX, jointY, 6],
         [b1x, b1y, 4.5],
       ]) {
-        ctx.fillStyle = "#FFFFFF";
-        ctx.strokeStyle = "#1F6FEB";
+        ctx.fillStyle = "rgb(255, 255, 255)";
+        ctx.strokeStyle = "rgb(31, 111, 235)";
         ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.arc(jx, jy, r, 0, Math.PI * 2);
@@ -206,27 +206,27 @@ export function AntiPinchWidget({ lang = "ro" }: { lang?: StoryLang }) {
         ctx.stroke();
       }
 
-      // Subtle readout in the top-left corner (fits cleanly even on 320px mobile screens!)
+      // Subtle readout in the top-left corner (readable on narrow phones too)
       const pinchFactor = Math.cos(radBend * 0.5);
       const lostPct = Math.round((1 - pinchFactor) * 100);
-      const fontPx = Math.max(10, Math.min(11.5, Math.floor(W * 0.034)));
+      const fontPx = Math.max(12, Math.min(13.5, Math.floor(W * 0.036)));
       ctx.font = `600 ${fontPx}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = "#5C5449";
+      ctx.fillStyle = "rgb(92, 84, 73)";
       ctx.fillText(
         isEn
           ? `Without fix: -${lostPct}% width at ${bendDeg}°`
           : `Fără corecție: -${lostPct}% din grosime la ${bendDeg}°`,
         12,
-        22
+        24
       );
       if (mode === "compare") {
-        ctx.fillStyle = "#B84A27";
+        ctx.fillStyle = "rgb(184, 74, 39)";
         ctx.fillText(
           isEn
             ? `--- orange: the "shrunk in the wash" version`
             : `--- portocaliu: varianta „intrată la apă”`,
           12,
-          40
+          44
         );
       }
 

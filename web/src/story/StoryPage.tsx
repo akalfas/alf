@@ -106,29 +106,37 @@ function RomanianArticle({
       </header>
 
       <section className="story-section">
-        <h2>De ce nu am folosit pur și simplu un generator AI de video?</h2>
+        <h2>„Ce mare scofală? Azi îi scrii două rânduri unui AI și îți face totul singur”</h2>
         <p>
-          Generatoarele AI de azi pot anima o poză cu câinele tău, dar au două limite de care te
-          lovești imediat: mișcarea picioarelor este inventată dintr-o medie a altor câini (iar la o
-          rasă mai rară ca Norwegian Elkhound trăsăturile încep repede să semene a Husky sau lup în
-          timpul mișcărilor ample), și la final primești un videoclip fix la care doar te uiți, fără
-          să-l poți opri sau chema la jumătatea pasului cu degetul.
+          E primul gând pe care îl ai azi când vezi ceva nou pe ecran, și tot de acolo am plecat și
+          eu. Dar dacă îi dai unei unelte AI o poză cu Alf și îi ceri să se ocupe singură de restul,
+          primești exact ce scoate AI-ul lăsat de capul lui în aproape orice meserie: o medie
+          generică ce arată acceptabil de la distanță și fals de îndată ce se uită atent cineva din
+          domeniu. La o rasă mai rară ca Norwegian Elkhound, trăsăturile încep repede să semene a
+          Husky sau a lup în timpul mișcărilor ample, pasul este inventat dintr-o medie a altor
+          câini, iar la final rămâi cu un videoclip fix la care doar te uiți, fără să-l poți opri
+          sau chema cu degetul.
         </p>
         <p>
-          La polul celălalt, programele clasice de animație 2D folosite în jocuri îți dau control în
-          timp real, cu condiția să știi să desenezi și să animezi de mână mersul unui câine în
-          patru labe, lucru greu de nimerit fără să pară că plutește. Extrăgând mișcarea din filmare
-          am păstrat pasul real al lui Alf fără să fiu animator de meserie, cu un compromis cinstit:
-          doar bucla de mers vine direct din clipul de pe stradă, în timp ce pozițiile de{" "}
-          <em>Stând</em>, <em>Șezi</em> și <em>Culcat</em> sunt posturi curățate separat și legate
-          de același schelet.
+          Exact de asta ne lovim zi de zi la{" "}
+          <a href="https://cotlacot.ro" target="_blank" rel="noreferrer">
+            Cot la Cot
+          </a>
+          : lăsat singur, AI-ul toarnă repede ceva plauzibil, dar lipsit de nuanță. Treaba devine
+          bună abia când vine lângă el specialistul care își cunoaște meseria (sau, aici, propriul
+          câine), vede unde rezultatul sună sau se mișcă fals și corectează bucată cu bucată până își
+          pune amprenta, iar sistemul încetează treptat să mai scoată umplutură generică. Cu Alf am
+          făcut același exercițiu cap-coadă: am lăsat programele să ducă greul calculelor din
+          filmare, iar eu am intervenit peste tot unde nu mai semăna cu câinele meu.
         </p>
         <p>
-          Tot de aceea am împărțit munca în două: toată analiza grea a filmării s-a făcut o singură
-          dată pe laptopul meu și a strâns desenul, oasele și mersul într-un singur fișier mic cât o
-          poză (244 KB). Pagina se deschide repede pe orice telefon și consumă puțină baterie, dar
-          asta înseamnă că pe site te poți juca doar cu Alf; nu există un buton în care să încarci pe
-          loc un filmuleț cu alt câine.
+          Așa am păstrat pasul real al lui Alf fără să fiu animator de meserie, cu două compromisuri
+          asumate: doar bucla de mers vine direct din clipul de pe stradă (pozițiile de{" "}
+          <em>Stând</em>, <em>Șezi</em> și <em>Culcat</em> sunt posturi curățate separat pe același
+          schelet), iar toată analiza grea s-a făcut o singură dată pe laptopul meu și a strâns
+          desenul, oasele și mersul într-un fișier mic cât o poză. Pagina se deschide repede pe
+          orice telefon, cu prețul că pe site te poți juca doar cu Alf, fără un buton în care să
+          încarci pe loc alt câine.
         </p>
       </section>
 
@@ -338,27 +346,54 @@ function RomanianArticle({
           descărcați pe telefon doar ca să deosebească cinci comenzi.
         </p>
         <p>
-          Așa că m-am înregistrat pe telefon rostind comenzile prin casă, am completat setul cu voci
-          sintetice în română și cu cuvinte apropiate ca sunet pe care să le ignore (
-          <em>călcat</em>, <em>mâncat</em>, <em>șase</em>, <em>lasă</em>, <em>tot</em>,{" "}
-          <em>opt</em>), și am antrenat un model mic de 592 KB care rulează local în telefon. Ca Alf
-          să reacționeze din clipa în care deschizi gura, ascultarea e împărțită în doi pași: în
-          primele ~30 de milisecunde de când îți simte vocea ciulește urechile, iar imediat ce
-          termini cuvântul face mișcarea.
+          Așa că am antrenat un model mic care rulează direct în telefon, fără să trimită sunetul
+          nicăieri în afară și fără să fi înregistrat încă măcar o dată vocea mea. Ca să am de unde
+          pleca, am generat cu AI voci sintetice în română pentru cele cinci comenzi și pentru
+          cuvinte apropiate ca sunet pe care să le ignore (<em>călcat</em>, <em>mâncat</em>,{" "}
+          <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>). Ca Alf să pară atent din prima
+          clipă în care deschizi gura, ascultarea se face în doi pași: cum îți simte vocea ciulește
+          urechile, iar imediat ce termini cuvântul face mișcarea.
         </p>
         <p>
-          Am pus eticheta <strong>Beta</strong> lângă microfon pentru că partea asta e încă un
-          experiment cu destule colțuri. Motorul care rulează modelul adaugă câțiva megabytes
-          (descărcați doar dacă apeși pe microfon). Chiar la primele teste cu un prieten au ieșit la
-          iveală două surprize: linkul deschis direct în fereastra din WhatsApp sau LinkedIn nu are
-          voie să pornească microfonul pe iPhone până nu treci în Safari, iar cuvântul{" "}
-          <em>„Stop”</em> din vocile sintetice fusese citit cu accent englezesc și rata pronunția
-          noastră scurtă din română până am refăcut setul. Tot codul, de la extracția mișcării până
-          la antrenarea vocii, este public pe{" "}
+          Lăsate de capul lor, și vocile generate de AI au scos la început destul balast: cuvântul{" "}
+          <em>„Stop”</em> fusese citit cu accent american și rata complet pronunția noastră scurtă
+          din română până am refăcut eșantioanele. Cea mai haioasă pățanie a apărut însă în liniște
+          deplină: îi spuneam <em>„Pas, pas”</em>, Alf pornea ascultător la trap, iar după nici o
+          secundă își arunca singur o recompensă de parcă îi strigase cineva <em>„Bravo!”</em>.
+          Uitasem să șterg ultima secundă ascultată după o comandă recunoscută, așa că silaba{" "}
+          <em>„Pas”</em> mai rămânea o clipă în urmă, tăiată pe jumătate, și din bucata rămasă i se
+          părea că aude <em>„Bravo”</em>.
+        </p>
+        <p>
+          De aceea butonul de microfon poartă încă eticheta <strong>Beta</strong>: am curățat rând
+          pe rând bâlbele astea (inclusiv fereastra internă din LinkedIn și WhatsApp pe iPhone, unde
+          încercarea de a sări automat în Safari îngheța sunetul până la Refresh, așa că pagina îți
+          copiază cinstit linkul), dar următorul pas firesc este să înregistrez și vocea mea reală
+          peste vocile sintetice, ca să învețe felul viu în care îi vorbești unui câine pe teren.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>8. De la bordul de avion înapoi la o plimbare liniștită</h2>
+        <p>
+          Pe măsură ce am tot adăugat piese în timpul lucrului, ecranul de pe laptop ajunsese să
+          arate ca un bord de avion: rânduri dublate de butoane, cifre prin colțuri și cursoare
+          peste tot. M-au ajutat cât timp reglam mișcarea și microfonul, dar la final furau ochii
+          fix de la câine.
+        </p>
+        <p>
+          Înainte să-l public am strâns toate uneltele de atelier la o parte (codul rămâne deschis
+          pe{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
-            GitHub (akalfas/alf)
-          </a>
-          .
+            GitHub
+          </a>{" "}
+          pentru cine vrea să vadă bucătăria internă) și am lăsat poteca liberă și pe calculator, cu
+          câteva comenzi simple jos pentru mouse. Singurul semn rămas în colțul din dreapta-jos este
+          o dungă subțire verde care arată cât de tare muncește telefonul tău; mai tot timpul stă
+          jos, semn că telefonul abia simte efortul în timp ce Alf respiră liniștit pe cărare. Cam
+          asta mi-a rămas în cap după tot experimentul: uneltele de azi pot schița repede aproape
+          orice, dar până iese ceva viu tot e nevoie de cineva lângă ele care să știe cum calcă, de
+          fapt, câinele pe stradă.
         </p>
 
         <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} lang="ro" />
@@ -422,28 +457,36 @@ function EnglishArticle({
       </header>
 
       <section className="story-section">
-        <h2>Why not just use an AI video generator?</h2>
+        <h2>"What's the big deal? Doesn't AI build things like this on its own now?"</h2>
         <p>
-          Today's AI video tools can animate a photo of your dog, but you hit two limits right away:
-          the way the legs move is invented from an average of thousands of other dogs (and on a
-          less common breed like a Norwegian Elkhound, his features quickly start drifting toward a
-          Husky or a wolf once he moves around), and what you get back is a fixed video clip you can
-          only watch, unable to stop him mid-step or guide him with your finger.
+          It is a fair reaction today, and it is the first thing I tried too. Give an AI video tool
+          a photo of Alf and ask it to handle the rest, and you get what AI produces on its own in
+          almost any profession: a generic average that looks passable from across the room and
+          falls apart as soon as someone who knows the subject looks closely. On a less common breed
+          like a Norwegian Elkhound, his features quickly drift toward a Husky or a wolf once he
+          moves, his stride is invented from thousands of other dogs, and what comes back is a fixed
+          video clip you can only watch, unable to stop him mid-step or guide him with your finger.
         </p>
         <p>
-          Traditional 2D game animation editors do give you live control, assuming you know how to
-          hand-animate a believable four-legged walk cycle without making the dog look like he is
-          floating on ice. Pulling the movement out of a real video let me keep Alf's actual stride
-          without being an animator by trade, with one honest compromise: only the walking loop
-          comes straight from that street video, while the <em>Stand</em>, <em>Sit</em>, and{" "}
-          <em>Lie down</em> poses were cleaned up separately and wired onto the same skeleton.
+          We run into this exact pattern every day at{" "}
+          <a href="https://cotlacot.ro" target="_blank" rel="noreferrer">
+            Cot la Cot
+          </a>
+          : left to itself, AI pours out fast, generic filler. Work gets good when a specialist
+          steps in side by side, spots every place where the output sounds or moves wrong, and
+          corrects it piece by piece until their own judgment sticks and the system stops churning
+          out generic slop. Building Alf followed that same loop on something personal: letting
+          software handle the heavy math from the street clip while stepping in by hand wherever he
+          stopped looking or acting like my dog.
         </p>
         <p>
-          That also explains why the work is split in two halves: all the heavy video analysis ran
-          once on my laptop and packed the drawing, the bones, and the walk into a single 244 KB
-          file, roughly the size of one photo. The page opens quickly on a phone and goes easy on
-          battery, though the trade-off is that you can only play with Alf here; there is no button
-          to upload a clip of your own dog.
+          That let me keep Alf's actual stride without being an animator by trade, with two honest
+          trade-offs: only the walking loop comes straight from that street video (while{" "}
+          <em>Stand</em>, <em>Sit</em>, and <em>Lie down</em> were cleaned up separately on the same
+          skeleton), and all the heavy video processing ran once on my laptop to pack the drawing,
+          bones, and walk into a single file the size of one photo. The page opens right away on any
+          phone, though it means you can only play with Alf here, with no button to upload another
+          dog.
         </p>
       </section>
 
@@ -651,26 +694,55 @@ function EnglishArticle({
           tell five words apart.
         </p>
         <p>
-          So I recorded myself saying the commands at home on my phone, mixed in synthetic Romanian
-          voices plus close-sounding words to ignore (<em>călcat</em>, <em>mâncat</em>,{" "}
-          <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>), and trained a 592 KB model that
-          runs on the phone itself so microphone audio stays on your device. Listening happens in
-          two steps: within ~30 ms of picking up your voice, Alf perks his ears, and right after you
-          finish the word he carries out the command.
+          So I trained a tiny model that runs on the phone itself, without sending microphone audio
+          anywhere and without having recorded a single sample of my own voice yet. To get off the
+          ground, I used AI-generated Romanian voices for the five commands and for close-sounding
+          words to ignore (<em>călcat</em>, <em>mâncat</em>, <em>șase</em>, <em>lasă</em>,{" "}
+          <em>tot</em>, <em>opt</em>). So Alf reacts the moment you open your mouth, listening
+          happens in two steps: as soon as he senses your voice he perks his ears, and right after
+          you finish the word he carries out the command.
         </p>
         <p>
-          The microphone button carries a <strong>Beta</strong> tag because this part still has
-          rough edges. The browser engine that runs the model adds a few megabytes (downloaded only
-          when you tap the mic icon). Even the first test with a friend turned up two surprises:
-          opening the link inside WhatsApp or LinkedIn's in-app browser blocks microphone access on
-          an iPhone until you jump over to Safari, and the synthetic voices had read{" "}
-          <em>"Stop"</em> with an English vowel that missed his crisp Romanian pronunciation until I
-          regenerated the training clips. All the code, from motion tracking to voice training, is
+          Left on their own, those AI-generated voices produced plenty of junk at first too: early
+          clips read <em>"Stop"</em> with a broad American vowel that missed our short Romanian
+          pronunciation until I regenerated them. My favorite moment happened in a quiet room: I
+          would say <em>"Pas, pas"</em>, Alf would trot forward on cue, and less than a second later
+          he would toss himself a treat in dead silence as if someone had cheered <em>"Bravo!"</em>.
+          I had forgotten to clear the last second of audio after he recognized a command, so the
+          word <em>"Pas"</em> lingered for a split second, chopped in half, and that leftover
+          fragment sounded just like <em>"Bravo"</em> to him.
+        </p>
+        <p>
+          That is why the microphone button still carries a <strong>Beta</strong> tag: I ironed out
+          those rough edges one by one (including LinkedIn and WhatsApp's built-in browsers on
+          iPhones, where trying to jump straight into Safari left sound frozen until Refresh, so the
+          page simply copies the link for you), and the natural next step is recording my own real
+          voice on top of the synthetic set so it learns how people actually talk to a dog outdoors.
+        </p>
+      </section>
+
+      <section className="story-section">
+        <h2>8. From an airplane cockpit back to a quiet walk</h2>
+        <p>
+          While building all of these pieces, the laptop screen slowly turned into an airplane
+          cockpit: duplicate rows of buttons, numbers tucked into every corner, and sliders all over
+          the place. They helped while I was tuning his movement and testing the microphone, but by
+          the end they pulled your eyes away from the dog.
+        </p>
+        <p>
+          Before sharing the page I packed all those workshop tools out of sight (all the code stays
           open on{" "}
           <a href="https://github.com/akalfas/alf" target="_blank" rel="noreferrer">
-            GitHub (akalfas/alf)
-          </a>
-          .
+            GitHub
+          </a>{" "}
+          for anyone curious) and opened up the full trail on computers too, with just a small row
+          of commands at the bottom if you are using a mouse. The only indicator left in the bottom
+          corner is a thin green line showing how hard your phone is working; most of the time it
+          stays flat near the bottom, since the drawing and voice listening barely wake the phone up
+          while Alf breathes on the path. That was my main takeaway from the whole experiment:
+          modern tools can rough out almost anything in minutes, but turning that first draft into
+          something alive still takes someone standing beside them who knows how the dog actually
+          walks down the street.
         </p>
 
         <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} lang="en" />
