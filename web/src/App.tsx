@@ -34,18 +34,17 @@ const VOICE_WORDS_GUIDE: { id: "pas" | "stop" | "sezi" | "culcat" | "bravo"; lab
 
 const COMMAND_BUTTONS: { id: CommandId; label: string; keyHint: string; fullWidth?: boolean }[] = [
   { id: "la_pas", label: "La pas", keyHint: "1" },
-  { id: "stop", label: "Stop", keyHint: "2" },
-  { id: "sezi", label: "Șezi", keyHint: "3" },
-  { id: "culcat", label: "Culcat", keyHint: "4" },
-  { id: "pe_loc", label: "Pe loc (rămâi)", keyHint: "5", fullWidth: true },
+  { id: "sezi", label: "Șezi", keyHint: "2" },
+  { id: "culcat", label: "Culcat", keyHint: "3" },
+  { id: "stop", label: "Stop", keyHint: "4" },
 ];
 
-const POSTURE_RO: Record<string, string> = {
-  walk: "În deplasare",
-  stand: "Stând la picior",
-  sit: "Șezut atent",
-  down: "Culcat (sfinx)",
-};
+const DOCK_COMMANDS: { id: CommandId; label: string }[] = [
+  { id: "la_pas", label: "La pas" },
+  { id: "sezi", label: "Șezi" },
+  { id: "culcat", label: "Culcat" },
+  { id: "stop", label: "Stop" },
+];
 
 let rigBundlePromise: Promise<RawRigBundle> | null = null;
 
@@ -88,6 +87,7 @@ function detectStoryLangFromLocation(): StoryLang {
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sparkCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameBoxRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AlfInteractiveEngine | null>(null);
   const voiceEngineRef = useRef<AlfVoiceEngine | null>(null);
@@ -117,8 +117,10 @@ export function App() {
   const [autoTrainer, setAutoTrainer] = useState(false);
   const [farStyle, setFarStyle] = useState<FarPlaneStyle>("white_uniform");
   const [tactileOn, setTactileOn] = useState(true);
-  const [gestureOnlyPreview, setGestureOnlyPreview] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [isDevMode] = useState<boolean>(
+    () => new URLSearchParams(window.location.search).get("dev") === "1"
+  );
   const [isMobilePortrait, setIsMobilePortrait] = useState(false);
   const [portraitBannerDismissed, setPortraitBannerDismissed] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
@@ -132,6 +134,9 @@ export function App() {
     isEmbeddedInAppBrowser()
   );
   const [copiedLink, setCopiedLink] = useState(false);
+  const [effortTooltip, setEffortTooltip] = useState<string>(
+    "Timp real de calcul (scară logaritmică): ~35 ms/s (96% în repaus)"
+  );
 
   // Inside embedded in-app browsers (LinkedIn, WhatsApp), attempt clipboard copy upfront on load
   useEffect(() => {
@@ -467,27 +472,146 @@ export function App() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       const k = e.key.toLowerCase();
       if (k === "1" || k === "w") sendCommand("la_pas");
-      else if (k === "2" || k === " ") {
+      else if (k === "2" || k === "s") sendCommand("sezi");
+      else if (k === "3" || k === "d") sendCommand("culcat");
+      else if (k === "4" || k === " ") {
         e.preventDefault();
         sendCommand("stop");
-      } else if (k === "3" || k === "s") sendCommand("sezi");
-      else if (k === "4" || k === "d") sendCommand("culcat");
-      else if (k === "5") sendCommand("pe_loc");
-      else if (k === "f" || k === "arrowleft" || k === "arrowright") handleFlip();
-      else if (k === "r" || k === "6") handleTreat();
-      else if (k === "x") handleToggleXRay();
-      else if (k === "v") cycleFarStyle();
+      } else if (k === "f" || k === "arrowleft" || k === "arrowright") handleFlip();
+      else if (k === "r") handleTreat();
+      else if (isDevMode && k === "x") handleToggleXRay();
+      else if (isDevMode && k === "v") cycleFarStyle();
       else if (k === "escape") setMobileSheetOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [view, sendCommand, handleFlip, handleTreat, handleToggleXRay, cycleFarStyle]);
+  }, [view, isDevMode, sendCommand, handleFlip, handleTreat, handleToggleXRay, cycleFarStyle]);
 
   useEffect(() => {
     if (!ready || view !== "stage") return;
     let rafId = 0;
     let lastTs = performance.now();
     let uiTick = 0;
+
+    // 36-sample sliding timeseries (200 ms per sample = 7.2s history) on a log10 scale [0.5%..100%]
+    const SPARK_LEN = 36;
+    const LOG_MIN = Math.log10(0.005); // 0.5% floor -> 0.0
+    const LOG_SPAN = -LOG_MIN; // log10(1.0) - log10(0.005) = 2.30103 decades
+    const sparkHistory = new Float32Array(SPARK_LEN);
+    sparkHistory.fill(0.032);
+    let sparkHead = 0;
+    let bucketStartMs = performance.now();
+    let bucketRenderWorkMs = 0;
+    let summaryTick = 0;
+
+    const toLogNorm = (duty: number): number => {
+      const clamped = Math.max(0.005, Math.min(1.0, duty));
+      return (Math.log10(clamped) - LOG_MIN) / LOG_SPAN;
+    };
+
+    const dutyToColors = (duty: number): { stroke: string; fill: string } => {
+      // Smooth green (<15%) -> amber (~32%) -> red (>=55%) color ramp
+      const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
+      let r: number;
+      let g: number;
+      let b: number;
+      if (duty <= 0.15) {
+        const t = Math.max(0, duty / 0.15) * 0.25;
+        r = lerp(45, 72, t);
+        g = lerp(125, 132, t);
+        b = lerp(74, 64, t);
+      } else if (duty <= 0.35) {
+        const t = (duty - 0.15) / 0.20;
+        r = lerp(58, 198, t);
+        g = lerp(128, 125, t);
+        b = lerp(68, 28, t);
+      } else {
+        const t = Math.min(1, (duty - 0.35) / 0.25);
+        r = lerp(198, 196, t);
+        g = lerp(125, 52, t);
+        b = lerp(28, 40, t);
+      }
+      return {
+        stroke: `rgb(${r}, ${g}, ${b})`,
+        fill: `rgba(${r}, ${g}, ${b}, 0.16)`,
+      };
+    };
+
+    const drawSparkline = () => {
+      const sc = sparkCanvasRef.current;
+      if (!sc) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = 74;
+      const h = 20;
+      if (sc.width !== Math.round(w * dpr) || sc.height !== Math.round(h * dpr)) {
+        sc.width = Math.round(w * dpr);
+        sc.height = Math.round(h * dpr);
+      }
+      const sctx = sc.getContext("2d");
+      if (!sctx) return;
+
+      sctx.save();
+      sctx.scale(dpr, dpr);
+      sctx.clearRect(0, 0, w, h);
+
+      // Faint log10 reference hairlines at 10% and 50% load
+      sctx.strokeStyle = "rgba(140, 128, 110, 0.20)";
+      sctx.lineWidth = 1;
+      sctx.setLineDash([2, 2]);
+      for (const refDuty of [0.1, 0.5]) {
+        const ry = h - 2 - toLogNorm(refDuty) * (h - 4);
+        sctx.beginPath();
+        sctx.moveTo(0, ry);
+        sctx.lineTo(w, ry);
+        sctx.stroke();
+      }
+      sctx.setLineDash([]);
+
+      // Color reflects recent 4-bucket mean load (green -> amber -> red)
+      let recentMean = 0;
+      for (let k = 0; k < 4; k++) {
+        recentMean += sparkHistory[(sparkHead - 1 - k + SPARK_LEN) % SPARK_LEN];
+      }
+      recentMean *= 0.25;
+      const palette = dutyToColors(recentMean);
+
+      const stepX = (w - 4) / (SPARK_LEN - 1);
+      let lastPx = 0;
+      let lastPy = h - 2;
+      sctx.beginPath();
+      for (let i = 0; i < SPARK_LEN; i++) {
+        const val = sparkHistory[(sparkHead + i) % SPARK_LEN];
+        const norm = toLogNorm(val);
+        const px = 1.5 + i * stepX;
+        const py = h - 2 - norm * (h - 4);
+        if (i === 0) sctx.moveTo(px, py);
+        else sctx.lineTo(px, py);
+        lastPx = px;
+        lastPy = py;
+      }
+
+      sctx.strokeStyle = palette.stroke;
+      sctx.lineWidth = 1.5;
+      sctx.lineJoin = "round";
+      sctx.lineCap = "round";
+      sctx.stroke();
+
+      // Soft area tint down to baseline
+      sctx.lineTo(lastPx, h);
+      sctx.lineTo(1.5, h);
+      sctx.closePath();
+      sctx.fillStyle = palette.fill;
+      sctx.fill();
+
+      // Crisp leading-edge point ("now") on the right end of the sliding trace
+      sctx.beginPath();
+      sctx.arc(lastPx, lastPy, 1.8, 0, Math.PI * 2);
+      sctx.fillStyle = palette.stroke;
+      sctx.fill();
+      sctx.restore();
+    };
+
+    drawSparkline();
 
     const loop = (now: number) => {
       const dt = (now - lastTs) / 1000;
@@ -497,6 +621,7 @@ export function App() {
       const canvas = canvasRef.current;
       const box = frameBoxRef.current;
       if (eng && canvas && box) {
+        const tWork0 = performance.now();
         const snap = eng.step(dt);
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -515,6 +640,33 @@ export function App() {
           ctx.scale(dpr, dpr);
           eng.renderToCanvas(ctx, cssW, cssH);
           ctx.restore();
+        }
+        bucketRenderWorkMs += performance.now() - tWork0;
+
+        const bucketElapsed = now - bucketStartMs;
+        if (bucketElapsed >= 200) {
+          const workerMs = voiceEngineRef.current?.consumeAccumulatedWorkMs() ?? 0;
+          const totalWorkMs = bucketRenderWorkMs + workerMs;
+          const dutyRatio = Math.min(1, totalWorkMs / Math.max(1, bucketElapsed));
+          sparkHistory[sparkHead] = dutyRatio;
+          sparkHead = (sparkHead + 1) % SPARK_LEN;
+          bucketStartMs = now;
+          bucketRenderWorkMs = 0;
+          drawSparkline();
+
+          summaryTick += 1;
+          if (summaryTick % 5 === 0) {
+            let avgDuty = 0;
+            for (let i = 0; i < 5; i++) {
+              avgDuty += sparkHistory[(sparkHead - 1 - i + SPARK_LEN) % SPARK_LEN];
+            }
+            avgDuty *= 0.2;
+            const msPerSec = Math.max(1, Math.round(avgDuty * 1000));
+            const idlePct = Math.max(0, Math.min(99, Math.round((1 - avgDuty) * 100)));
+            setEffortTooltip(
+              `Scară logaritmică · ~${msPerSec} ms lucrați/s (${idlePct}% din timp în repaus)`
+            );
+          }
         }
 
         uiTick += 1;
@@ -553,7 +705,7 @@ export function App() {
   const controlsContent = (
     <>
       <section className="panel-card">
-        <h2 className="panel-heading">Comenzi Dresor</h2>
+        <h2 className="panel-heading">Comenzi în română</h2>
         <div className="commands-grid">
           {COMMAND_BUTTONS.map((btn) => {
             const active = telemetry.command === btn.id;
@@ -561,16 +713,13 @@ export function App() {
               <button
                 key={btn.id}
                 type="button"
-                className={`cmd-btn${active ? " is-active" : ""}${
-                  btn.fullWidth ? " span-full" : ""
-                }`}
+                className={`cmd-btn${active ? " is-active" : ""}`}
                 onClick={() => {
                   sendCommand(btn.id);
                   setMobileSheetOpen(false);
                 }}
               >
                 <span>{btn.label}</span>
-                <kbd className="kbd-tag desktop-only">{btn.keyHint}</kbd>
               </button>
             );
           })}
@@ -579,7 +728,6 @@ export function App() {
         <div className="utility-row">
           <button type="button" className="action-btn" onClick={handleFlip}>
             <span>Întoarce ({telemetry.facing === 1 ? "→" : "←"})</span>
-            <kbd className="kbd-tag desktop-only">F</kbd>
           </button>
           <button
             type="button"
@@ -590,121 +738,7 @@ export function App() {
             }}
           >
             <span>Bravo! Recompensă</span>
-            <kbd className="kbd-tag desktop-only">R</kbd>
           </button>
-        </div>
-      </section>
-
-      <section className="panel-card">
-        <h2 className="panel-heading">Moduri &amp; Fizică Live</h2>
-        <div className="toggles-stack">
-          <button
-            type="button"
-            data-voice-trigger="true"
-            className={`toggle-chip${voiceActive ? " is-on-tactile" : ""}`}
-            disabled={voiceLoading}
-            onClick={() => {
-              setMobileSheetOpen(false);
-              void handleToggleVoice();
-            }}
-          >
-            <span>Voce în română (Beta): Pas · Stop · Șezi · Culcat · Bravo</span>
-            <span>{voiceLoading ? "SE ÎNCARCĂ…" : voiceActive ? "ASCULT" : "OPRIT"}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`toggle-chip${tactileOn ? " is-on-tactile" : ""}`}
-            onClick={handleToggleTactile}
-          >
-            <span>Feedback Haptic &amp; Audio-Tactil</span>
-            <span>{tactileOn ? "ACTIV" : "OPRIT"}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`toggle-chip${autoTrainer ? " is-on-auto" : ""}`}
-            onClick={handleToggleAuto}
-          >
-            <span>Auto-Dresor (antrenament autonom)</span>
-            <span>{autoTrainer ? "ACTIV" : "OPRIT"}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`toggle-chip${showXRay ? " is-on-xray" : ""}`}
-            onClick={handleToggleXRay}
-          >
-            <span>Schelet 24 oase (vedere X-Ray)</span>
-            <kbd className="kbd-tag">{showXRay ? "ON" : "X"}</kbd>
-          </button>
-        </div>
-
-        <div className="slider-group">
-          <div className="slider-label-row">
-            <span>Picioare &amp; ureche plan secund</span>
-            <kbd className="kbd-tag desktop-only">V</kbd>
-          </div>
-          <div className="seg-group" role="group" aria-label="Stil plan secund">
-            {(
-              [
-                ["shaded", "Bej umbrit"],
-                ["white_soft", "Alb + gri"],
-                ["white_uniform", "Alb + negru"],
-              ] as [FarPlaneStyle, string][]
-            ).map(([stId, stLbl]) => (
-              <button
-                key={stId}
-                type="button"
-                className={`seg-btn${farStyle === stId ? " is-selected" : ""}`}
-                onClick={() => handleSetFarStyle(stId)}
-              >
-                {stLbl}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="slider-group">
-          <div className="slider-label-row">
-            <label htmlFor="speed-range">Ritm la pas</label>
-            <span>{walkSpeed.toFixed(2)}x</span>
-          </div>
-          <input
-            id="speed-range"
-            className="range-input"
-            type="range"
-            min="0.70"
-            max="1.40"
-            step="0.05"
-            value={walkSpeed}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setWalkSpeed(v);
-              if (engineRef.current) engineRef.current.walkSpeedMul = v;
-            }}
-          />
-        </div>
-
-        <div className="slider-group">
-          <div className="slider-label-row">
-            <label htmlFor="spring-range">Elasticitate coadă, urechi &amp; blană</label>
-            <span>{springIntensity.toFixed(2)}x</span>
-          </div>
-          <input
-            id="spring-range"
-            className="range-input"
-            type="range"
-            min="0.00"
-            max="1.80"
-            step="0.05"
-            value={springIntensity}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setSpringIntensity(v);
-              if (engineRef.current) engineRef.current.springIntensity = v;
-            }}
-          />
         </div>
 
         <p className="school-credit-note">
@@ -715,51 +749,141 @@ export function App() {
           .
         </p>
       </section>
+
+      {isDevMode && (
+        <section className="panel-card">
+          <h2 className="panel-heading">Dev Lab (?dev=1)</h2>
+          <div className="toggles-stack">
+            <button
+              type="button"
+              className={`toggle-chip${tactileOn ? " is-on-tactile" : ""}`}
+              onClick={handleToggleTactile}
+            >
+              <span>Feedback Haptic &amp; Audio-Tactil</span>
+              <span>{tactileOn ? "ACTIV" : "OPRIT"}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`toggle-chip${autoTrainer ? " is-on-auto" : ""}`}
+              onClick={handleToggleAuto}
+            >
+              <span>Auto-Dresor (antrenament autonom)</span>
+              <span>{autoTrainer ? "ACTIV" : "OPRIT"}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`toggle-chip${showXRay ? " is-on-xray" : ""}`}
+              onClick={handleToggleXRay}
+            >
+              <span>Schelet 24 oase (vedere X-Ray)</span>
+              <kbd className="kbd-tag">{showXRay ? "ON" : "X"}</kbd>
+            </button>
+          </div>
+
+          <div className="slider-group">
+            <div className="slider-label-row">
+              <span>Picioare &amp; ureche plan secund</span>
+              <kbd className="kbd-tag">V</kbd>
+            </div>
+            <div className="seg-group" role="group" aria-label="Stil plan secund">
+              {(
+                [
+                  ["shaded", "Bej umbrit"],
+                  ["white_soft", "Alb + gri"],
+                  ["white_uniform", "Alb + negru"],
+                ] as [FarPlaneStyle, string][]
+              ).map(([stId, stLbl]) => (
+                <button
+                  key={stId}
+                  type="button"
+                  className={`seg-btn${farStyle === stId ? " is-selected" : ""}`}
+                  onClick={() => handleSetFarStyle(stId)}
+                >
+                  {stLbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="slider-group">
+            <div className="slider-label-row">
+              <label htmlFor="speed-range">Ritm la pas</label>
+              <span>{walkSpeed.toFixed(2)}x</span>
+            </div>
+            <input
+              id="speed-range"
+              className="range-input"
+              type="range"
+              min="0.70"
+              max="1.40"
+              step="0.05"
+              value={walkSpeed}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setWalkSpeed(v);
+                if (engineRef.current) engineRef.current.walkSpeedMul = v;
+              }}
+            />
+          </div>
+
+          <div className="slider-group">
+            <div className="slider-label-row">
+              <label htmlFor="spring-range">Elasticitate coadă, urechi &amp; blană</label>
+              <span>{springIntensity.toFixed(2)}x</span>
+            </div>
+            <input
+              id="spring-range"
+              className="range-input"
+              type="range"
+              min="0.00"
+              max="1.80"
+              step="0.05"
+              value={springIntensity}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setSpringIntensity(v);
+                if (engineRef.current) engineRef.current.springIntensity = v;
+              }}
+            />
+          </div>
+        </section>
+      )}
     </>
   );
 
   return (
-    <div className={`studio-shell${gestureOnlyPreview ? " is-mobile-preview" : ""}`}>
+    <div className={`studio-shell${isDevMode ? " is-dev-mode" : ""}`}>
       <header className="studio-header">
         <div className="brand-block">
           <h1 className="brand-title">Alf</h1>
-          <span className="brand-subtitle desktop-only">
-            Studio Interactiv · Luring cu degetul, gesturi din mână &amp; haptics live
+          <span className="brand-subtitle">
+            Ghidează-l cu mouse-ul pe potecă sau prin voce în română · școlit la{" "}
+            <a href="https://academia-canina.ro" target="_blank" rel="noreferrer">
+              Academia Canină
+            </a>
           </span>
         </div>
 
-        <div className="telemetry-strip" aria-label="Telemetrie și moduri rapide">
-          <span className="metric-pill">
-            <strong>{POSTURE_RO[telemetry.posture] ?? telemetry.posture}</strong>
-          </span>
-          <span className="metric-pill">
-            <strong>{telemetry.distanceMeters.toFixed(1)} m</strong>
-          </span>
-          <span className="metric-pill desktop-only">
-            Motor: <strong>{telemetry.fps} FPS</strong>
-          </span>
-
-          <button
-            type="button"
-            data-voice-trigger="true"
-            className={`top-pill-btn${voiceActive ? " is-active-pill" : ""}`}
-            disabled={voiceLoading}
-            onClick={() => void handleToggleVoice()}
-            title="Pornește/oprește comenzile vocale hands-free (Șezi, Culcat, Pas, Stop, Bravo)"
-          >
-            {voiceLoading && <span className="mic-spinner" aria-hidden="true" />}
-            <span>{voiceLoading ? "Se încarcă…" : voiceActive ? "● Voce ON" : "Voce"}</span>
-            <span className="mic-beta-tag">BETA</span>
-          </button>
-
-          <button
-            type="button"
-            className={`top-pill-btn${tactileOn ? " is-active-pill" : ""}`}
-            onClick={handleToggleTactile}
-            title="Activează/oprește vibrațiile haptice și sunetul tactil"
-          >
-            {tactileOn ? "Tactil ON" : "Tactil OFF"}
-          </button>
+        <div className="telemetry-strip">
+          {isDevMode && (
+            <>
+              <span className="metric-pill">
+                DEV · <strong>{telemetry.fps} FPS</strong>
+              </span>
+              <a
+                href="/voice-lab"
+                className="top-pill-btn story-pill-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo("voice");
+                }}
+              >
+                Voice Lab
+              </a>
+            </>
+          )}
 
           <a
             href="/povestea"
@@ -771,16 +895,6 @@ export function App() {
           >
             Povestea proiectului
           </a>
-
-          <button
-            type="button"
-            className={`top-pill-btn desktop-only-inline${
-              gestureOnlyPreview ? " is-active-pill" : ""
-            }`}
-            onClick={() => setGestureOnlyPreview((p) => !p)}
-          >
-            {gestureOnlyPreview ? "Mod Studio" : "Full-Screen Curat"}
-          </button>
         </div>
       </header>
 
@@ -800,6 +914,17 @@ export function App() {
                 onPointerUp={onCanvasPointerUp}
                 onPointerCancel={onCanvasPointerUp}
               />
+
+              <a
+                href="/povestea"
+                className="mobile-story-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo("story");
+                }}
+              >
+                Povestea
+              </a>
 
               <button
                 type="button"
@@ -966,29 +1091,73 @@ export function App() {
                 );
               })()}
 
-              <button
-                type="button"
-                className="minimal-menu-btn"
-                onClick={() => setMobileSheetOpen(true)}
-                aria-label="Deschide reglaje și comenzi"
-                aria-expanded={mobileSheetOpen}
-                title="Reglaje"
+              <div
+                className="effort-spark-pill"
+                title={effortTooltip}
+                aria-label={effortTooltip}
               >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
+                <canvas
+                  ref={sparkCanvasRef}
+                  className="effort-spark-canvas"
                   aria-hidden="true"
+                />
+              </div>
+
+              <div className="stage-command-dock" role="toolbar" aria-label="Comenzi rapide">
+                {DOCK_COMMANDS.map((cmd) => (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    className={`dock-btn${telemetry.command === cmd.id ? " is-active" : ""}`}
+                    onClick={() => sendCommand(cmd.id)}
+                  >
+                    {cmd.label}
+                  </button>
+                ))}
+                <span className="dock-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="dock-btn"
+                  onClick={handleFlip}
+                  title="Întoarce direcția (F)"
                 >
-                  <circle cx="5" cy="12" r="1.5" fill="currentColor" />
-                  <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-                  <circle cx="19" cy="12" r="1.5" fill="currentColor" />
-                </svg>
-              </button>
+                  Întoarce {telemetry.facing === 1 ? "→" : "←"}
+                </button>
+                <button
+                  type="button"
+                  className="dock-btn is-treat-dock"
+                  onClick={handleTreat}
+                  title="Oferă o recompensă (R)"
+                >
+                  Recompensă
+                </button>
+              </div>
+
+              {isDevMode && (
+                <button
+                  type="button"
+                  className="minimal-menu-btn"
+                  onClick={() => setMobileSheetOpen(true)}
+                  aria-label="Deschide Dev Lab"
+                  aria-expanded={mobileSheetOpen}
+                  title="Dev Lab"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+                    <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                    <circle cx="19" cy="12" r="1.5" fill="currentColor" />
+                  </svg>
+                </button>
+              )}
 
               {isMobilePortrait &&
                 !portraitBannerDismissed &&
@@ -1028,25 +1197,21 @@ export function App() {
             </>
           )}
         </section>
-
-        <aside className="control-sidebar" aria-label="Panou de comenzi dresor">
-          {controlsContent}
-        </aside>
       </main>
 
-      {mobileSheetOpen && (
+      {isDevMode && mobileSheetOpen && (
         <div
           className="sheet-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Reglaje și comenzi"
+          aria-label="Comenzi pentru Alf"
           onClick={(e) => {
             if (e.target === e.currentTarget) setMobileSheetOpen(false);
           }}
         >
           <div className="sheet-drawer">
             <div className="sheet-header">
-              <strong>Comenzi &amp; Reglaje Motor</strong>
+              <strong>{isDevMode ? "Comenzi & Dev Lab" : "Comenzi pentru Alf"}</strong>
               <div className="sheet-header-actions">
                 <a
                   href="/povestea"
@@ -1058,18 +1223,6 @@ export function App() {
                 >
                   Povestea
                 </a>
-                {gestureOnlyPreview && (
-                  <button
-                    type="button"
-                    className="top-pill-btn"
-                    onClick={() => {
-                      setGestureOnlyPreview(false);
-                      setMobileSheetOpen(false);
-                    }}
-                  >
-                    Mod Studio
-                  </button>
-                )}
                 <button
                   type="button"
                   className="top-pill-btn"

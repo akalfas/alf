@@ -175,6 +175,7 @@ export class AlfVoiceEngine {
   private lastDspMs = 0;
   private lastOrtMs = 0;
   private lastTotalMs = 0;
+  private accumWorkerMs = 0;
   private lastRms = 0;
   private lastPeak = 0;
   private lastNoiseFloor = 0.004;
@@ -220,6 +221,13 @@ export class AlfVoiceEngine {
 
   get workerWarmupMs(): number {
     return this.warmupMs;
+  }
+
+  /** Returns and resets accumulated WASM DSP + inference work time (ms) since last poll. */
+  consumeAccumulatedWorkMs(): number {
+    const val = this.accumWorkerMs;
+    this.accumWorkerMs = 0;
+    return val;
   }
 
   onAttentionReflex(cb: (ev: AttentionReflexEvent) => void): () => void {
@@ -271,6 +279,7 @@ export class AlfVoiceEngine {
           this.lastDspMs = msg.dspMs;
           this.lastOrtMs = msg.ortMs;
           this.lastTotalMs = msg.totalMs;
+          this.accumWorkerMs += msg.totalMs;
           this.emitTelemetry();
           return;
         }
