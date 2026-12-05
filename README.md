@@ -109,7 +109,7 @@ Raw voice recordings and checkpoints live in gitignored `pipeline/kws/data/` and
 
 2. **Record real voice clips:** start `npm run dev:https` (or `./scripts/start_iphone_https.sh`), open `/collector.html` on your phone over HTTPS, record indoor and ambient clips for the five commands plus background speech/noise, and drop the exported `.zip` file into `pipeline/kws/data/real/` (`train.py` unpacks collector `.zip` archives automatically).
 
-3. **Generate synthetic speaker variations (optional):** copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and synthesize multi-speaker Romanian clips and phonetic confusers into `pipeline/kws/data/synthetic/`:
+3. **Generate synthetic speaker variations (optional):** copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and synthesize multi-speaker Romanian clips and phonetic confusers via Google Gemini TTS (`ro-RO`) into `pipeline/kws/data/synthetic/`:
 
    ```bash
    cp .env.example .env
