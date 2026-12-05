@@ -1,8 +1,14 @@
-"""Right-aligned 750 ms KWS dataset, online augmentations, and collector ZIP loader.
+"""Right-aligned 1,000 ms KWS dataset, online augmentations, and collector ZIP loader.
 
-Strictly enforces train/val split before any augmentation or feature statistics:
-- Validation split (`val_set`) contains 100% real human recordings (when present).
-- Real training clips are upweighted 3x and class `unknown` 2x via WeightedRandomSampler.
+Why right-align training clips (`15-165 ms` from the right edge)?
+At inference time, the browser streams a causal 1,000 ms ring buffer every 35 ms. Placing the
+end of each training word near the right edge teaches the network to fire ~50-150 ms after the
+speaker finishes the word, while still fitting long ~850 ms drawn-out commands without clipping.
+
+Train/val discipline:
+- Validation split (`val_set`) contains only real human recordings (when present), split before
+  any augmentation so augmented copies of the same recording never leak across train and val.
+- Real training clips are upweighted 3x and class `unknown` 2x via `WeightedRandomSampler`.
 """
 
 from __future__ import annotations

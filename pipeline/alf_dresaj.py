@@ -41,7 +41,6 @@ from skinned_alf import (
     _rot_vec,
     _simulate_spring_angles,
     build_skinned_alf_rig,
-    deform_contour,
     solve_skinned_sequence,
 )
 

@@ -158,8 +158,6 @@ NORM_STD_FLOOR: float = 0.8
 # Right-aligned windowing parameters (wide 15-165 ms plateau = 4+ streaming frames)
 TAIL_MARGIN_MIN_MS: float = 15.0
 TAIL_MARGIN_MAX_MS: float = 165.0
-TRIM_TOP_DB: float = 28.0
-TRIM_COLLAR_MS: float = 25.0
 
 # Browser runtime inference defaults
 INFERENCE_STRIDE_SAMPLES: int = 560  # 35 ms @ 16 kHz

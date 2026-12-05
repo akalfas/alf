@@ -1,3 +1,12 @@
+/**
+ * Offline numerical parity check between Python (`pipeline/kws/dsp.py` + PyTorch) and
+ * the browser runtime (`LogMelExtractor` + `onnxruntime-web` WASM).
+ *
+ * Why this test matters:
+ * Small keyword-spotting CNNs are sensitive to subtle STFT/Mel differences (window centering,
+ * power vs. magnitude, float32 vs. float64 log epsilon). Verifying `< 1e-5` feature error and
+ * `< 1e-4` end-to-end logit error ensures the browser classifies words identically to training.
+ */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as ort from "onnxruntime-web";

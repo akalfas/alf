@@ -279,9 +279,9 @@ export default function VoiceLabPage({
         <section className="voice-lab-stage-card">
           <div className="voice-lab-stage-header">
             <div>
-              <span className="story-widget-kicker">Alf Voice Lab · iOS Safari WebKit</span>
+              <span className="story-lab-kicker">Alf Voice Lab · Diagnostic local</span>
               <h1 className="voice-lab-title">
-                Comenzi vocale în 2 trepte: reflex &lt;50 ms + KWS ONNX
+                Comenzi vocale în 2 trepte: reflex &lt;40 ms + KWS ONNX (592 KB)
               </h1>
             </div>
             <span className={`voice-status-pill${workerReadyMs !== null ? " is-ready" : ""}`}>
@@ -393,7 +393,7 @@ export default function VoiceLabPage({
 
             <div className="slider-group">
               <div className="slider-label-row">
-                <label htmlFor="kws-thresh">Prag confirmare comandă (2 cadre)</label>
+                <label htmlFor="kws-thresh">Prag confirmare comandă (2-3 cadre)</label>
                 <span>{(threshold * 100).toFixed(0)}%</span>
               </div>
               <input

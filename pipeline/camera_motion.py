@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """
-camera_motion.py — Estimates ground-level camera motion (outside the dog bounding box)
-using pyramidal Lucas-Kanade optical flow. Can be invoked either during inference or directly
-on an existing JSON file (without re-running neural network inference).
+camera_motion.py — Estimates handheld camera panning from ground texture (Lucas-Kanade optical flow).
+
+Why track only the ground band near paw level?
+In a street walk video, the camera follows the dog: in raw pixel coordinates the dog stays near
+the center of the frame as if walking on a treadmill. Tracking background trees or buildings
+introduces depth parallax errors, whereas tracking asphalt texture at the vertical level of the
+paws recovers the true ground-plane translation so planted paws do not slide.
 """
 
 from __future__ import annotations

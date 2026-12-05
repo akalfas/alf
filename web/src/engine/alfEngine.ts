@@ -1,3 +1,18 @@
+/**
+ * `AlfInteractiveEngine` animates and renders Alf's 24-bone 2D vector rig on HTML5 Canvas 2D.
+ *
+ * Why precomputed 2D skinning + Canvas 2D instead of WebGL or pre-rendered video?
+ * - Pre-rendered video clips cannot react in real time to finger luring, gaze tracking, or voice.
+ * - On macOS and iOS, WebGL clamps `gl.lineWidth` to 1 px, so round-capped 3-5 px ink contours
+ *   would require rebuilding triangle strips every frame; Canvas 2D strokes quadratic Bezier paths
+ *   natively in ~0.6 ms/frame with zero GPU context-loss issues when switching mobile tabs.
+ *
+ * Scope & honest trade-offs:
+ * - Built for a single side-view character (~2,060 contour points, top-3 bone weights per vertex).
+ * - Only the 88-frame walking cycle comes from real street footage (`alf_street_8s.mp4`); `stand`,
+ *   `sit`, and `down` are procedural reference postures blended in polar angle space (`blendBonesPolar`)
+ *   with dual-quaternion-style perpendicular scaling (`invGamma`) so tight hock bends do not pinch thin.
+ */
 import { TactileFeedback } from "./haptics";
 import { NordicParkScenery } from "./nordicScenery";
 
@@ -52,8 +67,7 @@ export interface FastContour {
   weights: Float32Array; // M * 3
   alpha: Float32Array; // M * 3
   beta: Float32Array; // M * 3
-  outXY: Float32Array; // M * 2 pre-allocated scratch buffer (zero GC!)
-  panelXY: Float32Array; // M * 2 pre-allocated screen buffer
+  panelXY: Float32Array; // M * 2 pre-allocated screen buffer (zero per-frame allocations)
 }
 
 export type BonePair = [[number, number], [number, number]];
@@ -61,21 +75,10 @@ export type BonePair = [[number, number], [number, number]];
 export interface TelemetrySnapshot {
   fps: number;
   command: CommandId;
-  commandLabel: string;
   posture: PostureId;
-  distanceMeters: number;
   facing: 1 | -1;
-  commandsCount: number;
   autoTrainer: boolean;
 }
-
-const CMD_LABELS: Record<CommandId, string> = {
-  la_pas: "LA PAS!",
-  stop: "STOP!",
-  sezi: "ȘEZI!",
-  culcat: "CULCAT!",
-  pe_loc: "PE LOC...",
-};
 
 const CHAIN_PARENT: Record<number, number> = {
   1: 0,
@@ -284,10 +287,8 @@ export class AlfInteractiveEngine {
 
   simTime = 0;
   cmdStartTime = -2;
-  commandsCount = 0;
   walkPhase = 0;
   dogWorldX = 0;
-  totalAbsSvgDist = 0;
 
   camWorldX = 0;
   camVelX = 0;
@@ -386,7 +387,6 @@ export class AlfInteractiveEngine {
           weights: w,
           alpha: a,
           beta: b,
-          outXY: new Float32Array(m * 2),
           panelXY: new Float32Array(m * 2),
         };
       }),
@@ -421,7 +421,6 @@ export class AlfInteractiveEngine {
     this.postureBefore = this.postureAfter;
     this.command = cmd;
     this.cmdStartTime = this.simTime;
-    this.commandsCount += 1;
 
     if (cmd === "la_pas") {
       this.postureAfter = "walk";
@@ -907,7 +906,6 @@ export class AlfInteractiveEngine {
       }
       const dxSvg = this.bundle.motion.walkStrideSpeedSvg * curSpd * (dt * frameRateRef);
       this.dogWorldX += this.facing * dxSvg;
-      this.totalAbsSvgDist += Math.abs(dxSvg);
     } else if (this.postureBefore === "walk") {
       const transDur =
         this.postureAfter === "stand" ? 0.36 : this.postureAfter === "sit" ? 0.54 : 0.68;
@@ -925,7 +923,6 @@ export class AlfInteractiveEngine {
       ];
       const dxSvg = this.bundle.motion.walkStrideSpeedSvg * remSpd * 0.65 * (dt * frameRateRef);
       this.dogWorldX += this.facing * dxSvg;
-      this.totalAbsSvgDist += Math.abs(dxSvg);
     } else if (this.postureBefore !== this.postureAfter) {
       const p0 = this.postureBefore;
       const p1 = this.postureAfter;
@@ -1196,11 +1193,8 @@ export class AlfInteractiveEngine {
     return {
       fps: Math.round(this.fpsSmooth),
       command: this.command,
-      commandLabel: CMD_LABELS[this.command],
       posture: this.postureAfter,
-      distanceMeters: Number(((this.totalAbsSvgDist / 420) * 1.0).toFixed(1)),
       facing: this.facing,
-      commandsCount: this.commandsCount,
       autoTrainer: this.autoTrainer,
     };
   }

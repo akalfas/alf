@@ -1,14 +1,29 @@
 /**
- * `AlfVoiceEngine` — Two-stage perceptual voice SDK built for iOS Safari / WebKit:
+ * `AlfVoiceEngine` coordinates browser microphone capture with our two-stage Romanian
+ * voice spotter (`Pas`, `Stop`, `Șezi`, `Culcat`, `Bravo`):
  *
- * 1. Stage 1 (<50 ms): Acoustic orienting reflex inside `AudioWorklet` -> ear perk & gaze lock.
- * 2. Stage 2 (120–200 ms): `onnxruntime-web` WASM SIMD128 KWS classification -> command execution.
+ * Why two stages?
+ *   A keyword classifier can only recognize a word *after* you finish saying it (~300-700 ms).
+ *   Waiting silently until the end of the word makes Alf feel unresponsive. Splitting the pipeline
+ *   gives two reactions at different timescales:
+ *   1. Stage 1 (~25-40 ms, inside `AudioWorklet`): simple vocal-band energy check perks Alf's ears
+ *      as soon as voice energy starts, before anyone knows which word is being spoken.
+ *   2. Stage 2 (~120-180 ms after word end, inside `kwsWorker.ts`): a 592 KB ONNX model running on
+ *      WebAssembly SIMD128 classifies the 1,000 ms Log-Mel window and triggers the command.
  *
- * Strictly enforces WebKit guardrails:
- * - Disables `echoCancellation`, `noiseSuppression`, and `autoGainControl` on capture.
- * - Shares a single unified `AudioContext` (`play-and-record` audioSession on iOS 17+).
- * - Releases hardware mic tracks (`track.stop()`) to extinguish the iOS orange Dynamic Island dot.
- * - Acquires and re-acquires `navigator.wakeLock` across `visibilitychange`.
+ * Where it works (and where it does not):
+ *   - Works in modern desktop and mobile browsers (Safari, Chrome, Firefox, Edge on macOS, iOS,
+ *     Android, Windows) served over HTTPS or `http://localhost`.
+ *   - Most of the defensive ceremony in `start()` (disposable gesture-unlock context, switching
+ *     `navigator.audioSession` to `"play-and-record"`, verifying non-zero ADC samples after the
+ *     permission sheet, and explicitly calling `track.stop()` to turn off the orange Dynamic Island
+ *     dot) exists specifically for iOS Safari / WebKit, which aggressively suspends or mutes WebAudio
+ *     around microphone permission prompts.
+ *   - Does NOT work inside mobile in-app browsers (LinkedIn, WhatsApp, Instagram), which block
+ *     `getUserMedia` at the WebView level, or over plain `http://192.168.x.x` LAN URLs.
+ *   - Designed for a single speaker in a reasonably quiet room or yard; heavy wind, music, or
+ *     overlapping voices will degrade accuracy because browser `noiseSuppression` and `autoGainControl`
+ *     are intentionally disabled (`false`) so they do not clip short 250 ms commands like "Pas" or "Stop".
  */
 
 import {
@@ -676,8 +691,9 @@ export class AlfVoiceEngine {
   }
 
   /**
-   * Inject a synthetic or recorded 12,000-sample (16 kHz) window directly through
-   * the Worker (`LogMelExtractor` + `onnxruntime-web` WASM) for smoke testing without a mic.
+   * Injects a pre-recorded 16,000-sample (1,000 ms @ 16 kHz) waveform directly into
+   * the Worker (`LogMelExtractor` + `onnxruntime-web` WASM) so `/voice-lab` can be tested
+   * without an active microphone.
    */
   async injectTestWindow(samples16k: Float32Array, simulateReflex = true): Promise<void> {
     await this.ensureWorkerInitialized();
@@ -699,7 +715,6 @@ export class AlfVoiceEngine {
     const msg: MainToWorkerMessage = {
       type: "INFER_WINDOW",
       samples: copy,
-      isActiveSpeech: true,
       bypassSmoothing: true,
       prosody: {
         rmsPeak: 0.32,
@@ -769,7 +784,6 @@ export class AlfVoiceEngine {
       const workerMsg: MainToWorkerMessage = {
         type: "INFER_WINDOW",
         samples: msg.samples,
-        isActiveSpeech: msg.isActiveSpeech,
         prosody: msg.prosody,
       };
       this.worker.postMessage(workerMsg, [msg.samples.buffer]);

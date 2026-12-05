@@ -1,7 +1,10 @@
-"""Bit-exact causal Log-Mel extractor shared with TypeScript (`logMel.ts`).
+"""Causal Log-Mel extractor shared with TypeScript (`web/src/voice/dsp/logMel.ts`).
 
-Avoids black-box `torchaudio` STFT defaults (reflect padding, window centering,
-or Bessel-corrected std) so TypeScript reproduces identical `[40, 73]` tensors.
+Why write our own NumPy/PyTorch STFT + Mel projection instead of `torchaudio`?
+`torchaudio.transforms.MelSpectrogram` defaults to centered `reflect` padding and subtle
+normalization choices that are awkward to replicate identically in browser JavaScript.
+Using explicit unpadded causal frames here lets `logMel.ts` match `[40, 98]` float32
+tensors within `< 1e-5` without shipping a DSP library to the browser.
 """
 
 from __future__ import annotations
@@ -24,8 +27,6 @@ from .config import (
     NORM_STD_FLOOR,
     NUM_FRAMES,
     SAMPLE_RATE,
-    TRIM_COLLAR_MS,
-    TRIM_TOP_DB,
     WIN_LENGTH,
     WINDOW_SAMPLES,
 )
@@ -127,7 +128,7 @@ def export_filterbank_json(output_path: Path) -> dict:
 
 
 def extract_log_mel_np(waveform: np.ndarray) -> np.ndarray:
-    """Compute normalized `[40, 73]` Log-Mel spectrogram from a `12,000`-sample float32 array."""
+    """Compute normalized `[40, 98]` Log-Mel spectrogram from a `16,000`-sample (1,000 ms) float32 array."""
     x = np.asarray(waveform, dtype=np.float32)
     if x.ndim != 1 or x.shape[0] != WINDOW_SAMPLES:
         raise ValueError(f"Expected 1D waveform of length {WINDOW_SAMPLES}, got shape {x.shape}")
@@ -140,16 +141,16 @@ def extract_log_mel_np(waveform: np.ndarray) -> np.ndarray:
         strides=strides,
         writeable=False,
     )
-    windowed = frames * HANN_WINDOW_NP[np.newaxis, :]  # [73, 400] float32
+    windowed = frames * HANN_WINDOW_NP[np.newaxis, :]  # [98, 400] float32
 
     # Right-pad each 400-sample windowed frame with zeros to N_FFT = 512
     padded = np.zeros((NUM_FRAMES, N_FFT), dtype=np.float32)
     padded[:, :WIN_LENGTH] = windowed
 
-    spectrum = np.fft.rfft(padded, n=N_FFT, axis=-1)  # [73, 257] complex
+    spectrum = np.fft.rfft(padded, n=N_FFT, axis=-1)  # [98, 257] complex
     power = (spectrum.real.astype(np.float32) ** 2) + (spectrum.imag.astype(np.float32) ** 2)
 
-    # Project onto 40 Mel bands -> [40, 73]
+    # Project onto 40 Mel bands -> [40, 98]
     mel_energy = np.matmul(MEL_BASIS_NP, power.T, dtype=np.float32)
     log_mel = np.log(np.maximum(mel_energy, np.float32(MEL_EPS))).astype(np.float32)
 
@@ -170,22 +171,22 @@ class LogMelExtractorTorch(torch.nn.Module):
         self.register_buffer("mel_basis", torch.from_numpy(MEL_BASIS_NP.copy()), persistent=False)
 
     def forward(self, waveforms: torch.Tensor) -> torch.Tensor:
-        """Convert `[B, 12000]` float32 waveforms into `[B, 40, 73]` normalized Log-Mel tensors."""
+        """Convert `[B, 16000]` float32 waveforms into `[B, 40, 98]` normalized Log-Mel tensors."""
         if waveforms.ndim == 1:
             waveforms = waveforms.unsqueeze(0)
         if waveforms.shape[-1] != WINDOW_SAMPLES:
             raise ValueError(f"Expected last dim {WINDOW_SAMPLES}, got {waveforms.shape}")
 
-        # Unfold causal frames: [B, 73, 400]
+        # Unfold causal frames: [B, 98, 400]
         frames = waveforms.unfold(dimension=-1, size=WIN_LENGTH, step=HOP_LENGTH)
         windowed = frames * self.hann_window.unsqueeze(0).unsqueeze(0)
 
         # Right-pad from 400 -> 512 samples
         padded = torch.nn.functional.pad(windowed, (0, N_FFT - WIN_LENGTH), mode="constant", value=0.0)
         spectrum = torch.fft.rfft(padded, n=N_FFT, dim=-1)
-        power = spectrum.real.square() + spectrum.imag.square()  # [B, 73, 257]
+        power = spectrum.real.square() + spectrum.imag.square()  # [B, 98, 257]
 
-        # [40, 257] @ [B, 257, 73] -> [B, 40, 73]
+        # [40, 257] @ [B, 257, 98] -> [B, 40, 98]
         mel_energy = torch.matmul(self.mel_basis, power.transpose(-1, -2))
         log_mel = torch.log(torch.clamp(mel_energy, min=MEL_EPS))
 

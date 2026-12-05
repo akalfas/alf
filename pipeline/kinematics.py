@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """
-kinematics.py — Anti-jump temporal filtering, left/right unswapping (Viterbi),
-camera-compensated stance foot-lock, and 2D inverse kinematics (IK) with a flexible spine
-and proportions calibrated to Alf (Norwegian Elkhound).
+kinematics.py — Cleans raw per-frame 2D dog keypoints into an anatomically consistent walk cycle.
+
+Why raw ViTPose keypoints cannot drive a 2D rig directly:
+- In a side-view walk, left and right legs cross twice per stride, causing frame-by-frame
+  detector models to randomly swap `L_*` and `R_*` labels; `_unswap_limb_pair_viterbi` enforces
+  smooth trajectories across crossings.
+- Perspective foreshortening makes limb lengths fluctuate across frames; 2D inverse kinematics
+  locks bone ratios to Alf's Norwegian Elkhound proportions and clamps planted stance paws to
+  the ground line.
 """
 
 from __future__ import annotations

@@ -1,9 +1,25 @@
 /**
- * Stage 1 (<50 ms) AudioWorklet processor:
- * - Anti-aliased FIR low-pass + fractional resampling from hardware rate (48/44.1 kHz) -> 16 kHz
- * - Vocal-band (300–3500 Hz) + adaptive RMS voice onset detector (<35 ms reflex trigger)
- * - Prosody tracker (peak energy, duration, pitch/ZCR slope, rapid repetition counter)
- * - 12,000-sample (750 ms) causal ring buffer streaming 35 ms strides + 400 ms hangover
+ * Stage 1 AudioWorklet processor running on the browser's dedicated audio render thread:
+ *
+ * 1. Why Stage 1 lives here (<30-40 ms):
+ *    The neural network in the Web Worker can only recognize a word *after* you finish saying it.
+ *    By tracking energy in the human vocal band (300-3500 Hz) against a rolling room-noise floor
+ *    right inside `process()`, Alf perks his ears as soon as you start speaking (0 KB of ML).
+ *
+ * 2. Why an anti-aliased FIR filter + fractional resampler (48/44.1 kHz -> 16 kHz):
+ *    Browsers capture microphone audio at the OS hardware rate (typically 48 kHz on iOS/macOS,
+ *    occasionally 44.1 kHz on Bluetooth headsets). Naive sample dropping aliases high-frequency
+ *    Romanian sibilants (`ș` in "Șezi", `s` in "Pas"/"Stop") down into vowel formants; a 9-tap
+ *    windowed-sinc low-pass at ~7.2 kHz prevents aliasing before interpolating to 16 kHz.
+ *
+ * 3. Why a 16,000-sample (1,000 ms) ring buffer streamed continuously every 35 ms:
+ *    Elongated commands ("Cuuulcaaat!") span up to ~850 ms, so 750 ms clipped word beginnings.
+ *    Streaming every 35 ms without gating on a close-mic threshold lets hands-free speech at
+ *    50 cm - 1.5 m reach the Worker, which flushes the ring (`CLEAR_RING`) once a word fires.
+ *
+ * 4. Why inline source in a `Blob` URL:
+ *    Bundling separate `AudioWorklet.addModule()` files across Vite dev and Cloudflare static
+ *    hosting is fragile with MIME/chunk paths; a self-contained Blob URL loads in one step.
  */
 
 export interface ProsodySummary {
@@ -27,7 +43,6 @@ export interface WorkletOnsetMessage {
 export interface WorkletWindowMessage {
   type: "WINDOW_16K";
   samples: Float32Array;
-  isActiveSpeech: boolean;
   rms: number;
   noiseFloor: number;
   vocalRatio: number;
@@ -87,15 +102,13 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
     this.hpPrevY = 0.0;
     this.lpPrevY = 0.0;
 
-    // 1000 ms circular ring buffer @ 16 kHz (16,000 samples)
+    // 1,000 ms circular ring buffer @ 16 kHz (16,000 samples), emitted every 35 ms (560 samples)
     this.ringLen = 16000;
     this.ring = new Float32Array(this.ringLen);
     this.ringWrite = 0;
     this.total16kSamples = 0;
     this.samplesSinceEmit = 0;
-    this.strideSamples = 560;    // Continuous 35 ms stride @ 16 kHz (distance-invariant KWS!)
-    this.hangoverSamples = 6400; // 400 ms hangover @ 16 kHz
-    this.hangoverRemaining = 0;
+    this.strideSamples = 560;
 
     // Adaptive VAD & Stage 1 (<40 ms) reflex state (tuned for raw 50cm-1.5m hands-free mic)
     this.noiseFloor = 0.0025;
@@ -119,7 +132,6 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
         this.ringWrite = 0;
         this.total16kSamples = 0;
         this.samplesSinceEmit = 0;
-        this.hangoverRemaining = 0;
         this.inSpeech = false;
         this.aboveCount = 0;
         this.belowCount = 0;
@@ -216,9 +228,6 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
         this.ringWrite = (this.ringWrite + 1) % this.ringLen;
         this.total16kSamples++;
         this.samplesSinceEmit++;
-        if (this.hangoverRemaining > 0) {
-          this.hangoverRemaining--;
-        }
       }
       this.prevFilteredSample = filt;
     }
@@ -244,7 +253,6 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
         if (this.aboveCount >= 2) {
           this.inSpeech = true;
           this.belowCount = 0;
-          this.hangoverRemaining = this.hangoverSamples;
           this.utteranceStartSample = this.total16kSamples;
           this.utteranceRmsPeak = rms;
           this.earlyZcrHz = estZcrHz;
@@ -268,7 +276,6 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
         this.aboveCount = 0;
       }
     } else {
-      this.hangoverRemaining = this.hangoverSamples;
       if (rms > this.utteranceRmsPeak) this.utteranceRmsPeak = rms;
       if (this.earlyZcrFrames < 10) {
         this.earlyZcrHz = (this.earlyZcrHz * this.earlyZcrFrames + estZcrHz) / (this.earlyZcrFrames + 1);
@@ -303,9 +310,7 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
       });
     }
 
-    const isActiveWindow = this.inSpeech || this.hangoverRemaining > 0;
-
-    // Stream every 35 ms continuously so hands-free speech at 50cm-1.5m is never gated out!
+    // Stream continuously every 35 ms once the first 150 ms (2,400 samples) have arrived
     if (this.total16kSamples >= 2400 && this.samplesSinceEmit >= this.strideSamples) {
       this.samplesSinceEmit = 0;
       const snap = this.snapshotRingBuffer();
@@ -313,7 +318,6 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
         {
           type: "WINDOW_16K",
           samples: snap,
-          isActiveSpeech: isActiveWindow,
           rms,
           noiseFloor: this.noiseFloor,
           vocalRatio,

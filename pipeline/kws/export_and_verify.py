@@ -48,7 +48,7 @@ def export_onnx_and_fixtures(
     dummy_input = torch.zeros(1, N_MELS, NUM_FRAMES, dtype=torch.float32)
 
     # Use legacy TorchScript-based ONNX exporter (`dynamo=False`) so Conv+BatchNorm
-    # constant-folds cleanly into a single self-contained ~380 KB `.onnx` file without `.onnx.data`.
+    # constant-folds cleanly into a single self-contained ~592 KB `.onnx` file without `.onnx.data`.
     torch.onnx.export(
         cpu_model,
         dummy_input,

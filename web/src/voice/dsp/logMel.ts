@@ -1,8 +1,12 @@
 /**
- * Zero-dependency, zero-GC-allocation causal Log-Mel spectrogram extractor.
+ * Causal Log-Mel spectrogram extractor in plain TypeScript with zero runtime allocations.
  *
- * Matches `pipeline/kws/dsp.py` (`extract_log_mel_np`) to IEEE-754 float32 precision
- * (`< 1e-5` max spectrogram & ONNX logit difference).
+ * Why write an explicit Radix-2 FFT + Mel filterbank instead of WebAudio's `AnalyserNode`?
+ * `AnalyserNode` runs at the OS hardware sample rate (44.1 or 48 kHz rather than 16 kHz),
+ * applies browser-dependent exponential time smoothing, and differs subtly across WebKit,
+ * Blink, and Gecko. A small 148k-parameter keyword spotter trained in Python (`pipeline/kws/dsp.py`)
+ * expects exact `[40, 98]` float32 features; matching Python's `Math.fround` rounding order
+ * keeps browser vs. PyTorch differences below `1e-5` (`tests/parity.test.ts`).
  */
 
 export interface MelFilterbankConfig {
@@ -101,8 +105,8 @@ export class LogMelExtractor {
   }
 
   /**
-   * Compute normalized `[nMels, numFrames]` (`[40, 73]`, row-major) Log-Mel spectrogram
-   * into `out` (`length = 2920`) with zero heap allocations.
+   * Computes a normalized `[nMels, numFrames]` (`[40, 98]`, row-major) Log-Mel spectrogram
+   * into preallocated `out` (`length = 3920`) with zero heap allocations per 35 ms stride.
    */
   extractInto(waveform: Float32Array, out: Float32Array): Float32Array {
     if (waveform.length !== this.windowSamples) {
@@ -204,7 +208,7 @@ export class LogMelExtractor {
     return out;
   }
 
-  /** Convenience wrapper returning a newly allocated `Float32Array(2920)`. */
+  /** Convenience wrapper used by offline parity tests (`Float32Array(3920)`). */
   extract(waveform: Float32Array): Float32Array {
     const out = new Float32Array(this.nMels * this.numFrames);
     return this.extractInto(waveform, out);

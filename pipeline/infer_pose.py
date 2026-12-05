@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """
-infer_pose.py — Runs dog detection and anatomical keypoint estimation (ViTPose-B AP-10K)
-and saves the results to a reusable JSON file for vector rendering.
+infer_pose.py — Offline 17-keypoint dog pose extractor (Faster R-CNN + ViTPose-B AP-10K).
+
+Operating assumptions & limits:
+- Expects a side-view clip of a single primary dog walking across a visible ground plane.
+  When multiple dogs appear in frame, it picks the largest high-confidence `dog` box; heavy
+  occlusions or steep front/top camera angles will degrade 2D limb projections.
 """
 
 from __future__ import annotations

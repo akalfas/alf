@@ -1,6 +1,11 @@
 /**
- * Stage 2 Web Worker running single-threaded `onnxruntime-web` WASM SIMD128 inference
- * on 750 ms right-aligned `[1, 40, 73]` Log-Mel windows every 35 ms.
+ * Stage 2 Web Worker running `onnxruntime-web` WASM SIMD128 inference every 35 ms
+ * on 1,000 ms right-aligned (`[1, 40, 98]`) Log-Mel windows.
+ *
+ * Why single-threaded WASM (`numThreads = 1`)?
+ * Multi-threaded WASM requires `SharedArrayBuffer`, which forces `Cross-Origin-Embedder-Policy`
+ * headers that break external links and social embeds. Because `alf_kws_ro.onnx` is only 592 KB,
+ * a single WASM SIMD128 thread already finishes inference in ~1 ms without special headers.
  */
 
 import * as ort from "onnxruntime-web/wasm";
@@ -46,7 +51,6 @@ export interface WorkerInitMessage {
 export interface WorkerInferMessage {
   type: "INFER_WINDOW";
   samples: Float32Array;
-  isActiveSpeech: boolean;
   prosody: ProsodySummary;
   bypassSmoothing?: boolean;
 }
@@ -80,7 +84,6 @@ export interface WorkerFrameResultMessage {
   dspMs: number;
   ortMs: number;
   totalMs: number;
-  isActiveSpeech: boolean;
 }
 
 export interface WorkerCommandDetectedMessage {
@@ -250,7 +253,6 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
       dspMs,
       ortMs,
       totalMs,
-      isActiveSpeech: msg.isActiveSpeech,
     };
     self.postMessage(frameMsg);
 

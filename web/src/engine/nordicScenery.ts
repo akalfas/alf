@@ -1,3 +1,12 @@
+/**
+ * Infinite procedural Nordic trail background (`NordicParkScenery`).
+ *
+ * Why deterministic cell hashing (`hash01`) instead of storing world arrays?
+ * Alf can walk arbitrarily far left or right; computing trees, mountains, grass tufts, and
+ * stones on the fly from integer world-cell indices uses zero growing memory while keeping
+ * every landmark in the same spot if you turn around and walk back. Thin low-contrast strokes
+ * keep scenery visually behind Alf's thicker black contour.
+ */
 export interface SceneryUpdateInput {
   dt: number;
   simTime: number;

@@ -32,14 +32,7 @@ const VOICE_WORDS_GUIDE: { id: "pas" | "stop" | "sezi" | "culcat" | "bravo"; lab
   { id: "bravo", label: "Bravo" },
 ];
 
-const COMMAND_BUTTONS: { id: CommandId; label: string; keyHint: string; fullWidth?: boolean }[] = [
-  { id: "la_pas", label: "La pas", keyHint: "1" },
-  { id: "sezi", label: "Șezi", keyHint: "2" },
-  { id: "culcat", label: "Culcat", keyHint: "3" },
-  { id: "stop", label: "Stop", keyHint: "4" },
-];
-
-const DOCK_COMMANDS: { id: CommandId; label: string }[] = [
+const STAGE_COMMANDS: { id: CommandId; label: string }[] = [
   { id: "la_pas", label: "La pas" },
   { id: "sezi", label: "Șezi" },
   { id: "culcat", label: "Culcat" },
@@ -103,11 +96,8 @@ export function App() {
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>({
     fps: 60,
     command: "sezi",
-    commandLabel: "ȘEZI!",
     posture: "sit",
-    distanceMeters: 0,
     facing: 1,
-    commandsCount: 0,
     autoTrainer: false,
   });
 
@@ -707,7 +697,7 @@ export function App() {
       <section className="panel-card">
         <h2 className="panel-heading">Comenzi în română</h2>
         <div className="commands-grid">
-          {COMMAND_BUTTONS.map((btn) => {
+          {STAGE_COMMANDS.map((btn) => {
             const active = telemetry.command === btn.id;
             return (
               <button
@@ -1104,7 +1094,7 @@ export function App() {
               </div>
 
               <div className="stage-command-dock" role="toolbar" aria-label="Comenzi rapide">
-                {DOCK_COMMANDS.map((cmd) => (
+                {STAGE_COMMANDS.map((cmd) => (
                   <button
                     key={cmd.id}
                     type="button"

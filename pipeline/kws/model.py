@@ -1,7 +1,7 @@
-"""RomanianKWSNet: 1D Depthwise-Separable Conv + SE + Temporal Attention Pooling.
+"""RomanianKWSNet: 1D Depthwise-Separable Conv + SE + 4-Head Temporal Attention Pooling.
 
-Designed for 750 ms right-aligned `[B, 40, 73]` Log-Mel inputs and single-threaded
-`onnxruntime-web` WASM SIMD128 execution (~0.4-0.8 ms per frame on Apple Silicon).
+Designed for 1,000 ms right-aligned `[B, 40, 98]` Log-Mel inputs and single-threaded
+`onnxruntime-web` WASM SIMD128 execution (~0.8-1.3 ms per window in browser CPU).
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ class TemporalAttentionPooling(nn.Module):
 
 
 class RomanianKWSNet(nn.Module):
-    """Compact 6-class Romanian Keyword Spotting network (~98K params at width=96)."""
+    """Compact 7-class Romanian Keyword Spotting network (~149K params / 592 KB FP32 ONNX at width=96)."""
 
     def __init__(
         self,
@@ -139,7 +139,7 @@ class RomanianKWSNet(nn.Module):
         )
 
     def forward(self, log_mel: torch.Tensor) -> torch.Tensor:
-        """Map `[B, 40, 73]` normalized Log-Mel spectrogram to `[B, 6]` class logits."""
+        """Map `[B, 40, 98]` normalized Log-Mel spectrogram to `[B, 7]` class logits."""
         h = self.stem(log_mel)
         for block in self.blocks:
             h = block(h)

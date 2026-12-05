@@ -56,22 +56,6 @@ body {
   gap: 0.75rem;
 }
 
-.studio-shell.is-mobile-preview {
-  max-width: none;
-  padding: 0;
-  gap: 0;
-}
-
-.studio-shell.is-mobile-preview .studio-header {
-  display: none;
-}
-
-.studio-shell.is-mobile-preview .canvas-frame {
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-}
-
 .studio-header {
   display: flex;
   flex-wrap: nowrap;
@@ -160,12 +144,6 @@ body {
 
 .top-pill-btn:hover {
   background-color: var(--surface-subtle);
-}
-
-.top-pill-btn.is-active-pill {
-  background-color: var(--accent-forest-soft);
-  border-color: var(--accent-forest);
-  color: var(--accent-forest);
 }
 
 .mobile-story-link {
@@ -284,14 +262,8 @@ body {
   color: var(--accent-terracotta);
 }
 
-.minimal-mic-btn.is-listening .mic-beta-tag,
-.top-pill-btn.is-active-pill .mic-beta-tag {
+.minimal-mic-btn.is-listening .mic-beta-tag {
   background-color: oklch(0.985 0.006 85 / 0.22);
-  color: var(--ink-on-accent);
-}
-
-.top-pill-btn.is-active-pill .mic-beta-tag {
-  background-color: var(--accent-forest);
   color: var(--ink-on-accent);
 }
 
@@ -381,10 +353,6 @@ body {
   border: 1px solid var(--accent-terracotta);
   color: var(--ink-primary);
   font-size: 0.82rem;
-}
-
-.studio-shell.is-mobile-preview .minimal-mic-btn {
-  right: calc(max(0.65rem, env(safe-area-inset-right)) + 52px);
 }
 
 .minimal-menu-btn {
@@ -693,14 +661,6 @@ body {
   cursor: pointer;
 }
 
-.control-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 0.8rem;
-  overflow-y: auto;
-  min-height: 0;
-}
-
 .panel-card {
   background-color: var(--surface-card);
   border: 1px solid var(--border-hairline);
@@ -772,16 +732,6 @@ body {
   background-color: var(--accent-terracotta);
   border-color: var(--accent-terracotta);
   color: var(--ink-on-accent);
-}
-
-.cmd-btn.is-active .kbd-tag {
-  background-color: oklch(0.985 0.008 85 / 0.22);
-  color: var(--ink-on-accent);
-  border-color: transparent;
-}
-
-.cmd-btn.span-full {
-  grid-column: 1 / -1;
 }
 
 .kbd-tag {
@@ -1186,12 +1136,6 @@ body {
   border-radius: 6px;
   background-color: var(--surface-subtle);
   border: 1px solid var(--border-hairline);
-}
-
-.story-math {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  font-weight: 600;
 }
 
 .story-list {

@@ -1,13 +1,16 @@
 /**
- * haptics.ts — Tactile & audio-haptic feedback tuned for iPhone (iOS Safari) and Android:
- * 1. Sets `navigator.audioSession.type = "playback"` (iOS 17+) so subtle tactile micro-sounds
- *    remain audible/perceptible even when the iPhone hardware Silent switch is on;
- * 2. Unlocks `AudioContext` on native window-level `touchend` / `touchstart` / `click` events
- *    (not just `pointerdown`, which WebKit ignores under `touch-action: none`);
- * 3. Keeps `<input type="checkbox" switch>` inside the viewport (never at -9999px) and triggers
- *    it on `touchend` / `click` to engage the native Taptic Engine on iOS 17.4+ / 18+;
- * 4. Synthesizes percussive transients in the 90–280 Hz band (where phone speakers produce real
- *    mechanical resonance), plus `navigator.vibrate` on Android.
+ * `haptics.ts` provides tactile and subtle audio feedback within mobile browser constraints:
+ *
+ * Where each mechanism actually works:
+ * - Android Chrome: supports standard `navigator.vibrate(...)` for direct vibration pulses.
+ * - iOS Safari (17.4+): blocks `navigator.vibrate` completely. The only native Taptic Engine
+ *   impulse available on iOS web pages is programmatically clicking an in-viewport
+ *   `<input type="checkbox" switch>`, which WebKit permits ONLY inside a synchronous `touchend`
+ *   or `click` event (never asynchronously from `requestAnimationFrame`).
+ * - Desktop & asynchronous settle/treat cues: plays brief low-frequency (60-520 Hz) WebAudio
+ *   transients. On iOS 17+, `navigator.audioSession.type = "playback"` lets these micro-cues
+ *   play even when the hardware Silent switch is on; while microphone capture is active, we switch
+ *   to `"play-and-record"` and share the voice `AudioContext` so WebKit never mutes the mic.
  */
 
 export class TactileFeedback {
@@ -223,13 +226,12 @@ export class TactileFeedback {
     this.playTactileTransient(290, 125, 0.032, 0.28, "triangle");
   }
 
-  /** Subtle physical tap on each paw step along the trail. */
+  /** Silent tactile pulse on Android when a paw touches the dirt trail (no speaker clomp). */
   pawStep(): void {
     const nowMs = performance.now();
     if (nowMs - this.lastStepMs < 135) return;
     this.lastStepMs = nowMs;
     this.vibrate(8);
-    this.playTactileTransient(185, 82, 0.028, 0.22, "triangle");
   }
 
   /** Warm thud when Alf settles his weight into Sit or Down. */
