@@ -273,7 +273,7 @@ function RomanianArticle({
           urmărește mereu locul în care pui degetul pe ecran.
         </p>
 
-        <LiveAlfEmbed bundle={bundle} defaultXRay={true} fullPlayground={false} lang="ro" />
+        <LiveAlfEmbed bundle={bundle} defaultXRay={true} lang="ro" />
       </section>
 
       <section className="story-section">
@@ -396,7 +396,20 @@ function RomanianArticle({
           fapt, câinele pe stradă.
         </p>
 
-        <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} lang="ro" />
+        <figure className="story-media-card">
+          <video
+            className="story-video"
+            src="/story/04-real-vs-final.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+          />
+          <figcaption className="story-caption">
+            De unde am plecat și unde am ajuns: filmarea din telefon de pe stradă (stânga) lângă
+            varianta finală de pe web, pornind la comanda „Pas” exact în ritmul lui real (dreapta).
+          </figcaption>
+        </figure>
 
         <div className="story-cta-box">
           <div>
@@ -448,7 +461,7 @@ function EnglishArticle({
           </a>
         </p>
         <p className="story-lede">
-          I am Andrei, I work at Cot la Cot, and Alf is my dog: a thick-coated Norwegian Elkhound
+          I'm Andrei, I work at Cot la Cot, and Alf is my dog: a thick-coated Norwegian Elkhound
           with his tail always curled tightly over his back. Everything on this page started from a
           short phone clip I recorded while we were walking down the street together. I wanted to
           see if I could keep the exact way Alf steps in real life and put him inside a simple ink
@@ -459,8 +472,8 @@ function EnglishArticle({
       <section className="story-section">
         <h2>"What's the big deal? Doesn't AI build things like this on its own now?"</h2>
         <p>
-          It is a fair reaction today, and it is the first thing I tried too. Give an AI video tool
-          a photo of Alf and ask it to handle the rest, and you get what AI produces on its own in
+          It's a fair reaction today, and it's the first thing I tried too. Give an AI video tool a
+          photo of Alf and ask it to handle the rest, and you get what AI produces on its own in
           almost any profession: a generic average that looks passable from across the room and
           falls apart as soon as someone who knows the subject looks closely. On a less common breed
           like a Norwegian Elkhound, his features quickly drift toward a Husky or a wolf once he
@@ -471,13 +484,13 @@ function EnglishArticle({
           We run into this exact pattern every day at{" "}
           <a href="https://cotlacot.ro" target="_blank" rel="noreferrer">
             Cot la Cot
-          </a>
-          : left to itself, AI pours out fast, generic filler. Work gets good when a specialist
-          steps in side by side, spots every place where the output sounds or moves wrong, and
-          corrects it piece by piece until their own judgment sticks and the system stops churning
-          out generic slop. Building Alf followed that same loop on something personal: letting
-          software handle the heavy math from the street clip while stepping in by hand wherever he
-          stopped looking or acting like my dog.
+          </a>{" "}
+          (Romanian for <em>"side by side"</em>): left to itself, AI pours out fast, generic filler.
+          Work gets good when a specialist steps in side by side, spots every place where the output
+          sounds or moves wrong, and corrects it piece by piece until their own judgment sticks and
+          the system stops churning out generic slop. Building Alf followed that same loop on
+          something personal: letting software handle the heavy math from the street clip while
+          stepping in by hand wherever he stopped looking or acting like my dog.
         </p>
         <p>
           That let me keep Alf's actual stride without being an animator by trade, with two honest
@@ -556,10 +569,10 @@ function EnglishArticle({
       <section className="story-section">
         <h2>3. The "shrunk in the wash" back legs when sitting</h2>
         <p>
-          Walking looked natural, so I moved on to <em>Sit</em> and <em>Lie down</em>. That is when
-          a funny bug popped up right away: the moment Alf folded his back legs tightly underneath
-          him to sit, his lower leg and paw thinned out to half their width, as if they had shrunk
-          in the laundry.
+          Walking looked natural, so I moved on to <em>Sit</em> and <em>Lie down</em>. Right away a
+          funny bug popped up: the moment Alf folded his back legs tightly underneath him to sit,
+          his lower leg and paw thinned out to half their width, as if they had shrunk in the
+          laundry.
         </p>
 
         <div className="story-split-grid">
@@ -622,7 +635,7 @@ function EnglishArticle({
           follow wherever you hold your finger on screen.
         </p>
 
-        <LiveAlfEmbed bundle={bundle} defaultXRay={true} fullPlayground={false} lang="en" />
+        <LiveAlfEmbed bundle={bundle} defaultXRay={true} lang="en" />
       </section>
 
       <section className="story-section">
@@ -681,26 +694,26 @@ function EnglishArticle({
           </a>
           , so after finger luring I wanted to see if you could set your phone down and speak those
           same words to him on the web: <em>"Pas"</em> (walk), <em>"Stop"</em>, <em>"Șezi"</em>{" "}
-          (sit), <em>"Culcat"</em> (lie down), and <em>"Bravo"</em>. Training a custom voice model
-          for five words sounds excessive, so I tried the existing browser options first and ran
-          into a problem with each one on a phone.
+          (sit, pronounced <em>"shezi"</em>), <em>"Culcat"</em> (lie down), and <em>"Bravo"</em>.
+          Training a custom voice model for five words sounds excessive, so I tried the existing
+          browser options first and ran into a problem with each one on a phone.
         </p>
         <p>
           Built-in browser dictation is made for full sentences: it waits nearly a second of silence
           to be sure you finished talking and regularly turns short Romanian words like{" "}
-          <em>"Șezi"</em> or <em>"Pas"</em> into <em>"șase"</em> or <em>"azi"</em>. Streaming an
-          open microphone to a remote server felt wrong for a small public toy, and running a
-          general-purpose speech model in the page asks mobile visitors to download 40+ MB just to
-          tell five words apart.
+          <em>"Șezi"</em> or <em>"Pas"</em> into <em>"șase"</em> (six) or <em>"azi"</em> (today).
+          Streaming an open microphone to a remote server felt wrong for a small public toy, and
+          running a general-purpose speech model in the page asks mobile visitors for a hefty
+          download just to tell five words apart.
         </p>
         <p>
           So I trained a tiny model that runs on the phone itself, without sending microphone audio
           anywhere and without having recorded a single sample of my own voice yet. To get off the
           ground, I used AI-generated Romanian voices for the five commands and for close-sounding
-          words to ignore (<em>călcat</em>, <em>mâncat</em>, <em>șase</em>, <em>lasă</em>,{" "}
-          <em>tot</em>, <em>opt</em>). So Alf reacts the moment you open your mouth, listening
-          happens in two steps: as soon as he senses your voice he perks his ears, and right after
-          you finish the word he carries out the command.
+          words to ignore (like <em>călcat</em>, <em>șase</em>, or <em>lasă</em>, which rhyme with
+          his actual cues). To make Alf react the moment you open your mouth, listening happens in
+          two steps: the instant he hears your voice he perks his ears, and right after you finish
+          the word he carries out the command.
         </p>
         <p>
           Left on their own, those AI-generated voices produced plenty of junk at first too: early
@@ -713,11 +726,12 @@ function EnglishArticle({
           fragment sounded just like <em>"Bravo"</em> to him.
         </p>
         <p>
-          That is why the microphone button still carries a <strong>Beta</strong> tag: I ironed out
-          those rough edges one by one (including LinkedIn and WhatsApp's built-in browsers on
-          iPhones, where trying to jump straight into Safari left sound frozen until Refresh, so the
-          page simply copies the link for you), and the natural next step is recording my own real
-          voice on top of the synthetic set so it learns how people actually talk to a dog outdoors.
+          That's why the microphone button still carries a <strong>Beta</strong> tag. I ironed out
+          those rough edges one by one, including LinkedIn and WhatsApp's built-in browsers on
+          iPhones, where trying to bounce straight into Safari froze the sound until you hit Refresh
+          (so the page now simply copies the link for you). The natural next step is recording my
+          own real voice on top of the synthetic set so it learns how people actually talk to a dog
+          outdoors.
         </p>
       </section>
 
@@ -736,16 +750,32 @@ function EnglishArticle({
             GitHub
           </a>{" "}
           for anyone curious) and opened up the full trail on computers too, with just a small row
-          of commands at the bottom if you are using a mouse. The only indicator left in the bottom
-          corner is a thin green line showing how hard your phone is working; most of the time it
+          of commands at the bottom if you're using a mouse. The only indicator left in the bottom
+          corner is a thin green line showing how hard your phone is working. Most of the time it
           stays flat near the bottom, since the drawing and voice listening barely wake the phone up
-          while Alf breathes on the path. That was my main takeaway from the whole experiment:
-          modern tools can rough out almost anything in minutes, but turning that first draft into
-          something alive still takes someone standing beside them who knows how the dog actually
-          walks down the street.
+          while Alf breathes on the path.
+        </p>
+        <p>
+          That was my main takeaway from the whole experiment: modern tools can rough out almost
+          anything in minutes, but turning that first draft into something alive still takes someone
+          standing beside them who knows how the dog actually walks down the street.
         </p>
 
-        <LiveAlfEmbed bundle={bundle} defaultXRay={false} fullPlayground={true} lang="en" />
+        <figure className="story-media-card">
+          <video
+            className="story-video"
+            src="/story/04-real-vs-final.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+          />
+          <figcaption className="story-caption">
+            Where it started and where it landed: the handheld street clip from my phone on the
+            left, next to the finished web character stepping off on "Pas" in his exact real-world
+            stride on the right.
+          </figcaption>
+        </figure>
 
         <div className="story-cta-box">
           <div>
