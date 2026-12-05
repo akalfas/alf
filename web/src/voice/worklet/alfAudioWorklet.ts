@@ -112,6 +112,19 @@ class AlfKwsAudioProcessor extends AudioWorkletProcessor {
     this.earlyZcrFrames = 0;
     this.lateZcrHz = 0.0;
     this.recentOnsetTimesMs = [];
+
+    this.port.onmessage = (ev) => {
+      if (ev.data && ev.data.type === "CLEAR_RING") {
+        this.ring.fill(0);
+        this.ringWrite = 0;
+        this.total16kSamples = 0;
+        this.samplesSinceEmit = 0;
+        this.hangoverRemaining = 0;
+        this.inSpeech = false;
+        this.aboveCount = 0;
+        this.belowCount = 0;
+      }
+    };
   }
 
   filterSample(x) {

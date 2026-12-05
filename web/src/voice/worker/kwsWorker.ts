@@ -116,6 +116,7 @@ const prevProbs1 = new Float32Array(NUM_CLASSES);
 const prevProbs2 = new Float32Array(NUM_CLASSES);
 let histFrames = 0;
 const lastCommandFiredAt = new Float64Array(NUM_COMMANDS);
+let lastAnyCommandFiredAt = 0;
 let busy = false;
 
 function softmaxInto(logits: ArrayLike<number>, out: Float32Array): void {
@@ -253,15 +254,51 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
     };
     self.postMessage(frameMsg);
 
-    // Check peak energy in the rightmost 300 ms (4,800 samples) only to skip pure digital zeros;
-    // never gate on close-mic VAD so hands-free speech from 1-2 meters works seamlessly!
-    let tailPeak = 0;
-    for (let i = msg.samples.length - 4800; i < msg.samples.length; i++) {
-      const a = Math.abs(msg.samples[i]);
-      if (a > tailPeak) tailPeak = a;
+    // Distance-invariant right-alignment & room-floor check on the 1,000 ms (16,000-sample) window:
+    // 1. Estimate ambient floor from the quietest 100 ms block (1,600 samples) inside the window.
+    // 2. Require recent speech energy in the rightmost 550 ms (`samples[7200..16000]`) above floor,
+    //    AND at least 38% of the oldest 400 ms (`samples[0..6400]`) so stale words exiting the
+    //    far-left edge after ~750 ms of silence never trigger false "Bravo" ghosts!
+    let gateAllows = Boolean(msg.bypassSmoothing);
+    if (!gateAllows) {
+      const s = msg.samples;
+      const n = s.length;
+      let minBlockRms = Infinity;
+      const blockLen = 1600;
+      for (let b = 0; b + blockLen <= n; b += blockLen) {
+        let bSq = 0;
+        for (let i = b; i < b + blockLen; i++) {
+          bSq += s[i] * s[i];
+        }
+        const bRms = Math.sqrt(bSq / blockLen);
+        if (bRms < minBlockRms) minBlockRms = bRms;
+      }
+
+      const leftEnd = Math.min(6400, n);
+      let leftSq = 0;
+      for (let i = 0; i < leftEnd; i++) {
+        leftSq += s[i] * s[i];
+      }
+      const leftRms = Math.sqrt(leftSq / Math.max(1, leftEnd));
+
+      const rightStart = Math.max(0, n - 8800);
+      let rightSq = 0;
+      let rightPeak = 0;
+      for (let i = rightStart; i < n; i++) {
+        const v = s[i];
+        rightSq += v * v;
+        const a = v < 0 ? -v : v;
+        if (a > rightPeak) rightPeak = a;
+      }
+      const rightRms = Math.sqrt(rightSq / Math.max(1, n - rightStart));
+
+      gateAllows =
+        rightPeak >= 0.003 &&
+        rightRms >= Math.max(0.0018, minBlockRms * 1.45) &&
+        rightRms >= leftRms * 0.38;
     }
 
-    if (tailPeak >= 0.0018 || msg.bypassSmoothing) {
+    if (gateAllows) {
       let bestIdx = 0;
       let bestProb = 0;
       for (let c = 0; c < NUM_COMMANDS; c++) {
@@ -283,9 +320,16 @@ async function handleInfer(msg: WorkerInferMessage): Promise<void> {
         bestProb >= effectiveThresh &&
         unkVal < unknownMaxProb &&
         noiseVal < 0.30 &&
-        now - lastCommandFiredAt[bestIdx] >= cooldownMs
+        now - lastCommandFiredAt[bestIdx] >= cooldownMs &&
+        now - lastAnyCommandFiredAt >= 420
       ) {
         lastCommandFiredAt[bestIdx] = now;
+        lastAnyCommandFiredAt = now;
+        // Reset probability smoothing history so the consumed utterance leaves zero residue
+        prevProbs1.fill(0);
+        prevProbs2.fill(0);
+        histFrames = 0;
+
         const cmdMsg: WorkerCommandDetectedMessage = {
           type: "COMMAND_DETECTED",
           command: KWS_CLASSES[bestIdx] as KwsCommandName,
@@ -318,6 +362,7 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
       prevProbs2.fill(0);
       histFrames = 0;
       lastCommandFiredAt.fill(0);
+      lastAnyCommandFiredAt = 0;
       busy = false;
     }
   } catch (err) {

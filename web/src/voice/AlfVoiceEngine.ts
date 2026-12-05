@@ -275,6 +275,11 @@ export class AlfVoiceEngine {
           return;
         }
         if (msg.type === "COMMAND_DETECTED") {
+          // Flush the 1-second ring buffer as soon as a command fires so the spoken word
+          // cannot slide into the far-left edge ~750 ms later and trigger a ghost command!
+          if (this.workletNode) {
+            this.workletNode.port.postMessage({ type: "CLEAR_RING" });
+          }
           const eventObj: VoiceCommandEvent = {
             command: msg.command,
             confidence: msg.confidence,
