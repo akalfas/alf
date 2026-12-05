@@ -48,15 +48,20 @@ Open `http://localhost:5173/` in your browser. Available routes:
 - `/voice-lab` : live diagnostic page showing microphone vocal-band levels, 7-class probabilities, inference latency, and synthetic test buttons that work without a microphone
 - `/collector.html` : mobile 16 kHz WAV recorder that exports labeled `.zip` archives for training
 
-### Testing on a phone (HTTPS required for microphone)
+### Testing on a phone over local Wi-Fi (HTTPS required for microphone)
 
-Mobile browsers (especially iOS Safari) block `getUserMedia` microphone access over plain local-network `http://192.168.x.x:5173` URLs. To test touch haptics and voice commands on a real phone, run the helper script from the repository root:
+Mobile browsers (especially iOS Safari) block `getUserMedia` microphone access over plain `http://192.168.x.x:5173` URLs. You can serve trusted local HTTPS directly over your home Wi-Fi with zero external tunnels:
 
 ```bash
-./scripts/start_iphone_https.sh
+# 1. Generate a local Root CA and Apple-compliant SAN certificate in web/.certs/
+./scripts/setup_local_https.sh
+
+# 2. Start Vite over local HTTPS
+cd web
+npm run dev:https
 ```
 
-It starts Vite (if not already running) and opens a temporary `https://*.trycloudflare.com` HTTPS tunnel you can open directly in Safari or Chrome on your phone.
+For one-time trust on an iPhone, AirDrop the generated Root CA (`web/.certs/alf-local-rootCA.pem`, or `mkcert`'s `rootCA.pem` if `mkcert` is installed) to your phone, install the profile in *Settings*, and enable full trust under *Settings -> General -> About -> Certificate Trust Settings*. Then open `https://<your-mac-ip>:5173/` or `https://<your-mac>.local:5173/` directly over Wi-Fi. (An optional `./scripts/start_iphone_https.sh` Cloudflare tunnel script is also included if you ever want to share a temporary link without installing a local Root CA.)
 
 ### Tests, production build, and deployment
 
@@ -102,7 +107,7 @@ Raw voice recordings and checkpoints live in gitignored `pipeline/kws/data/` and
    .venv/bin/python -m pipeline.kws.train --smoke-test
    ```
 
-2. **Record real voice clips:** start `./scripts/start_iphone_https.sh`, open `<tunnel-url>/collector.html` on your phone, record indoor and ambient clips for the five commands plus background speech/noise, and drop the exported `.zip` file into `pipeline/kws/data/real/` (`train.py` unpacks collector `.zip` archives automatically).
+2. **Record real voice clips:** start `npm run dev:https` (or `./scripts/start_iphone_https.sh`), open `/collector.html` on your phone over HTTPS, record indoor and ambient clips for the five commands plus background speech/noise, and drop the exported `.zip` file into `pipeline/kws/data/real/` (`train.py` unpacks collector `.zip` archives automatically).
 
 3. **Generate synthetic speaker variations (optional):** copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and synthesize multi-speaker Romanian clips and phonetic confusers into `pipeline/kws/data/synthetic/`:
 

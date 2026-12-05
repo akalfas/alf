@@ -16,10 +16,12 @@ pipeline/kws/data/
 pipeline/kws/checkpoints/
 *.mov
 
-# Node / Vite / TypeScript / Cloudflare Wrangler
+# Node / Vite / TypeScript / Cloudflare Wrangler / Local TLS certs
 node_modules/
 web/dist/
 web/.wrangler/
+web/.certs/
+.certs/
 .wrangler/
 *.tsbuildinfo
 

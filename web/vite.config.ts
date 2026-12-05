@@ -54,12 +54,31 @@ function ortWasmStaticPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), ortWasmStaticPlugin()],
-  optimizeDeps: {
-    exclude: ["onnxruntime-web"],
-  },
-  server: {
-    allowedHosts: [".trycloudflare.com", "localhost", "127.0.0.1"],
-  },
+export default defineConfig(() => {
+  const certPath = process.env.VITE_TLS_CERT ?? resolve(__dirname, ".certs/cert.pem");
+  const keyPath = process.env.VITE_TLS_KEY ?? resolve(__dirname, ".certs/key.pem");
+  const useHttps =
+    process.env.VITE_HTTPS === "1" && existsSync(certPath) && existsSync(keyPath);
+
+  if (process.env.VITE_HTTPS === "1" && !useHttps) {
+    console.warn(
+      "[Alf HTTPS] Missing web/.certs/{cert,key}.pem — run ./scripts/setup_local_https.sh first!"
+    );
+  }
+
+  return {
+    plugins: [react(), ortWasmStaticPlugin()],
+    optimizeDeps: {
+      exclude: ["onnxruntime-web"],
+    },
+    server: {
+      https: useHttps
+        ? {
+            cert: readFileSync(certPath),
+            key: readFileSync(keyPath),
+          }
+        : undefined,
+      allowedHosts: [".local", ".trycloudflare.com", "localhost", "127.0.0.1"],
+    },
+  };
 });
