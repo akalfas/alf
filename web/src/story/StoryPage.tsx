@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { RawRigBundle } from "../engine/alfEngine";
-import { AntiPinchWidget, LiveAlfEmbed, StoryLang } from "./StoryWidgets";
+import { AntiPinchWidget, LiveAlfEmbed, StoryLang, StoryVideo } from "./StoryWidgets";
 
 export function StoryPage({
   bundle,
@@ -163,14 +163,7 @@ function RomanianArticle({
         </p>
 
         <figure className="story-media-card">
-          <video
-            className="story-video"
-            src="/story/01-vitpose-v1.mp4"
-            autoPlay
-            loop
-            muted
-            playsInline
-          />
+          <StoryVideo src="/story/01-vitpose-v1.mp4" width={1280} height={360} />
           <figcaption className="story-caption">
             Stânga: punctele urmărite automat pe filmarea originală cu Alf. Dreapta: prima mea
             încercare desenată, cu piese separate prinse la încheieturi ca o marionetă.
@@ -194,14 +187,7 @@ function RomanianArticle({
         </p>
 
         <figure className="story-media-card">
-          <video
-            className="story-video"
-            src="/story/02-cutout-vs-skinned.mp4"
-            autoPlay
-            loop
-            muted
-            playsInline
-          />
+          <StoryVideo src="/story/02-cutout-vs-skinned.mp4" width={1280} height={360} />
           <figcaption className="story-caption">
             Aceiași pași ai lui Alf: varianta din bucăți rigide (stânga) lângă varianta cu un singur
             contur continuu îndoit pe schelet (dreapta).
@@ -406,14 +392,7 @@ function RomanianArticle({
         </p>
 
         <figure className="story-media-card">
-          <video
-            className="story-video"
-            src="/story/04-real-vs-final.mp4"
-            autoPlay
-            loop
-            muted
-            playsInline
-          />
+          <StoryVideo src="/story/04-real-vs-final.mp4" width={1280} height={720} />
           <figcaption className="story-caption">
             De unde am plecat și unde am ajuns: filmarea din telefon de pe stradă (stânga) lângă
             varianta finală de pe web, pornind la comanda „Pas” exact în ritmul lui real (dreapta).
@@ -536,14 +515,7 @@ function EnglishArticle({
         </p>
 
         <figure className="story-media-card">
-          <video
-            className="story-video"
-            src="/story/01-vitpose-v1.mp4"
-            autoPlay
-            loop
-            muted
-            playsInline
-          />
+          <StoryVideo src="/story/01-vitpose-v1.mp4" width={1280} height={360} />
           <figcaption className="story-caption">
             Left: the body points tracked automatically on the original street clip of Alf. Right:
             my first drawn attempt, made of separate cutouts pinned at the joints like a puppet.
@@ -567,14 +539,7 @@ function EnglishArticle({
         </p>
 
         <figure className="story-media-card">
-          <video
-            className="story-video"
-            src="/story/02-cutout-vs-skinned.mp4"
-            autoPlay
-            loop
-            muted
-            playsInline
-          />
+          <StoryVideo src="/story/02-cutout-vs-skinned.mp4" width={1280} height={360} />
           <figcaption className="story-caption">
             The exact same steps from Alf's walk: separate rigid pieces on the left next to a single
             continuous outline bending over the skeleton on the right.
@@ -778,14 +743,7 @@ function EnglishArticle({
         </p>
 
         <figure className="story-media-card">
-          <video
-            className="story-video"
-            src="/story/04-real-vs-final.mp4"
-            autoPlay
-            loop
-            muted
-            playsInline
-          />
+          <StoryVideo src="/story/04-real-vs-final.mp4" width={1280} height={720} />
           <figcaption className="story-caption">
             Where it started and where it landed: the handheld street clip from my phone on the
             left, next to the finished web character stepping off on "Pas" in his exact real-world

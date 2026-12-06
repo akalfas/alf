@@ -11,6 +11,97 @@ type PinchMode = "compare" | "lbs" | "dqs";
 export type StoryLang = "ro" | "en";
 
 /**
+ * Viewport-aware looping story video: reserves intrinsic aspect ratio up front so
+ * layout never shifts, waits until the card approaches within 350 px of the viewport
+ * before downloading the MP4 stream, and pauses decoding whenever scrolled out of view
+ * or when the browser tab goes into the background.
+ */
+export function StoryVideo({
+  src,
+  width,
+  height,
+}: {
+  src: string;
+  width: number;
+  height: number;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [shouldLoad, setShouldLoad] = useState(
+    () => typeof IntersectionObserver === "undefined"
+  );
+  const inViewRef = useRef(false);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+
+    const loadObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShouldLoad(true);
+          loadObserver.disconnect();
+        }
+      },
+      { rootMargin: "350px 0px" }
+    );
+    loadObserver.observe(el);
+
+    const playObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        inViewRef.current = entry.isIntersecting;
+        if (entry.isIntersecting && !document.hidden) {
+          void el.play().catch(() => {});
+        } else {
+          el.pause();
+        }
+      },
+      { rootMargin: "80px 0px" }
+    );
+    playObserver.observe(el);
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        el.pause();
+      } else if (inViewRef.current) {
+        void el.play().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      loadObserver.disconnect();
+      playObserver.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !shouldLoad) return;
+    if (inViewRef.current && !document.hidden) {
+      void el.play().catch(() => {});
+    }
+  }, [shouldLoad]);
+
+  return (
+    <video
+      ref={videoRef}
+      className="story-video"
+      src={shouldLoad ? src : undefined}
+      preload={shouldLoad ? "auto" : "none"}
+      width={width}
+      height={height}
+      style={{ aspectRatio: `${width} / ${height}` }}
+      loop
+      muted
+      playsInline
+    />
+  );
+}
+
+/**
  * Interactive Widget #1: Real-time visual comparison of classic bone-blending
  * volume collapse at hock flexion ("skinny legs") vs. 2D anti-pinch compensation.
  */
@@ -325,34 +416,79 @@ export function LiveAlfEmbed({
     engineRef.current = eng;
 
     let raf = 0;
+    let running = false;
+    let inViewport = typeof IntersectionObserver === "undefined";
     let last = performance.now();
-    const tick = (now: number) => {
-      const dt = (now - last) / 1000;
-      last = now;
+
+    const drawOnce = (dt: number) => {
       const canvas = canvasRef.current;
       const box = boxRef.current;
-      if (canvas && box) {
-        const snap = eng.step(dt);
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const cw = box.clientWidth;
-        const ch = box.clientHeight;
-        if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
-          canvas.width = Math.round(cw * dpr);
-          canvas.height = Math.round(ch * dpr);
-        }
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.save();
-          ctx.scale(dpr, dpr);
-          eng.renderToCanvas(ctx, cw, ch);
-          ctx.restore();
-        }
-        setActiveCmd(snap.command);
+      if (!canvas || !box) return;
+      const snap = eng.step(dt);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = box.clientWidth;
+      const ch = box.clientHeight;
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
       }
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        eng.renderToCanvas(ctx, cw, ch);
+        ctx.restore();
+      }
+      setActiveCmd(snap.command);
+    };
+
+    const tick = (now: number) => {
+      if (!running) return;
+      const dt = (now - last) / 1000;
+      last = now;
+      drawOnce(dt);
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+
+    const syncRunState = () => {
+      const shouldRun = inViewport && !document.hidden;
+      if (shouldRun && !running) {
+        running = true;
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      } else if (!shouldRun && running) {
+        running = false;
+        cancelAnimationFrame(raf);
+      }
+    };
+
+    // Paint one crisp initial frame even before scrolling down to Chapter 4
+    drawOnce(1 / 60);
+
+    const boxEl = boxRef.current;
+    const observer =
+      boxEl && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              inViewport = entry.isIntersecting;
+              syncRunState();
+            },
+            { rootMargin: "140px 0px" }
+          )
+        : null;
+    if (observer && boxEl) observer.observe(boxEl);
+
+    document.addEventListener("visibilitychange", syncRunState);
+    syncRunState();
+
+    return () => {
+      running = false;
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", syncRunState);
+    };
   }, [bundle, defaultXRay]);
 
   const toLocal = (e: ReactPointerEvent<HTMLCanvasElement>): [number, number] => {

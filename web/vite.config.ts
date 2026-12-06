@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, Plugin } from "vite";
@@ -48,6 +48,18 @@ function ortWasmStaticPlugin(): Plugin {
         const src = resolve(ortDistDir, fileName);
         if (existsSync(src)) {
           copyFileSync(src, resolve(targetDir, fileName));
+        }
+      }
+
+      // Drop the duplicate hashed `ort-wasm-*.wasm` (~14 MB) emitted into `dist/assets/`
+      // by Vite's static `new URL(..., import.meta.url)` scan inside `onnxruntime-web`;
+      // `kwsWorker.ts` points `ort.env.wasm.wasmPaths` directly at `/ort/`.
+      const assetsDir = resolve(__dirname, "dist/assets");
+      if (existsSync(assetsDir)) {
+        for (const entry of readdirSync(assetsDir)) {
+          if (entry.startsWith("ort-wasm-") && entry.endsWith(".wasm")) {
+            unlinkSync(resolve(assetsDir, entry));
+          }
         }
       }
     },
