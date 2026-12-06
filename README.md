@@ -6,8 +6,6 @@ Live stage: [alf.cotlacot.ro](https://alf.cotlacot.ro) *(best on a phone rotated
 
 > **Note on AI use:** I don't work in computer vision, 2D character rigging, or audio ML day to day. I leaned heavily on AI coding agents and models as tools to write the Python and TypeScript code, generate synthetic training voices, and draft the documentation, testing on real phones and adjusting wherever the output drifted.
 
-> **Note on AI use:** I don't work in computer vision, 2D character rigging, or audio ML day to day. I leaned heavily on AI coding agents and models as tools to write the Python and TypeScript code, generate synthetic training voices, and draft the documentation, testing on real phones and adjusting wherever the output drifted.
-
 ![Alf walking on the street vs. the interactive 2D ink character](docs/alf-preview.jpg)
 
 ## Why it is built this way (and the trade-offs)
