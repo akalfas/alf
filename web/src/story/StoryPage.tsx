@@ -103,6 +103,13 @@ function RomanianArticle({
           păstra felul exact în care calcă Alf în realitate și să-l pun într-un desen în tuș, pe
           care îl poți ghida cu degetul pe ecran.
         </p>
+        <p className="story-ai-note">
+          <strong>Notă:</strong> nu fac zi de zi nici urmărire video, nici animație 2D, nici modele
+          audio, și nu m-am trezit peste noapte expert în toate trei. În tot acest experiment am
+          tras din plin de unelte și agenți AI ca să scrie codul, să genereze voci sintetice de
+          antrenament și să ajute la documentație și la acest articol, în timp ce eu am testat pe
+          telefon și am corectat ce ieșea până a semănat cu Alf.
+        </p>
       </header>
 
       <section className="story-section">
@@ -294,8 +301,8 @@ function RomanianArticle({
             Pe iPhone nu se simțea absolut nimic sub deget: browserul de pe iOS nu lasă site-urile
             să folosească vibrația clasică, iar comutatorul fizic <em>Silent</em> de pe marginea
             telefonului taie sunetele obișnuite. Până la urmă am găsit o combinație între micul
-            impuls tactil din Safari și un sunet foarte jos pe canalul media, sincronizate exact cu
-            clipa în care laba din față atinge pământul sau câinele se așază.
+            impuls tactil din Safari și un sunet foarte jos pe canalul media, sincronizate cu clipa
+            în care îl chemi cu degetul, îl mângâi sau i se așază greutatea pe pământ.
           </li>
           <li>
             La primele teste, ca să-l pui în <em>Șezi</em> trebuia să vii cu degetul aproape peste
@@ -347,12 +354,13 @@ function RomanianArticle({
         </p>
         <p>
           Așa că am antrenat un model mic care rulează direct în telefon, fără să trimită sunetul
-          nicăieri în afară și fără să fi înregistrat încă măcar o dată vocea mea. Ca să am de unde
-          pleca, am generat cu AI voci sintetice în română pentru cele cinci comenzi și pentru
-          cuvinte apropiate ca sunet pe care să le ignore (<em>călcat</em>, <em>mâncat</em>,{" "}
-          <em>șase</em>, <em>lasă</em>, <em>tot</em>, <em>opt</em>). Ca Alf să pară atent din prima
-          clipă în care deschizi gura, ascultarea se face în doi pași: cum îți simte vocea ciulește
-          urechile, iar imediat ce termini cuvântul face mișcarea.
+          nicăieri în afară. M-am înregistrat pe telefon rostind comenzile prin casă și am completat
+          setul cu voci sintetice generate cu AI în română (ca să acopăr mai multe timbre, ultima
+          comandă adăugată, <em>„Stop”</em>, și cuvinte apropiate ca sunet pe care să le ignore:{" "}
+          <em>călcat</em>, <em>mâncat</em>, <em>șase</em>, <em>lasă</em>, <em>tot</em>,{" "}
+          <em>opt</em>). Ca Alf să pară atent din prima clipă în care deschizi gura, ascultarea se
+          face în doi pași: cum îți simte vocea ciulește urechile, iar imediat ce termini cuvântul
+          face mișcarea.
         </p>
         <p>
           Lăsate de capul lor, și vocile generate de AI au scos la început destul balast: cuvântul{" "}
@@ -368,8 +376,9 @@ function RomanianArticle({
           De aceea butonul de microfon poartă încă eticheta <strong>Beta</strong>: am curățat rând
           pe rând bâlbele astea (inclusiv fereastra internă din LinkedIn și WhatsApp pe iPhone, unde
           încercarea de a sări automat în Safari îngheța sunetul până la Refresh, așa că pagina îți
-          copiază cinstit linkul), dar următorul pas firesc este să înregistrez și vocea mea reală
-          peste vocile sintetice, ca să învețe felul viu în care îi vorbești unui câine pe teren.
+          copiază cinstit linkul), dar următorul pas firesc este să strâng înregistrări de la mai
+          mulți oameni reali și din zgomot de stradă, inclusiv pentru <em>„Stop”</em>, rămas încă
+          doar pe voci sintetice.
         </p>
       </section>
 
@@ -466,6 +475,13 @@ function EnglishArticle({
           short phone clip I recorded while we were walking down the street together. I wanted to
           see if I could keep the exact way Alf steps in real life and put him inside a simple ink
           drawing you can guide with your finger on screen.
+        </p>
+        <p className="story-ai-note">
+          <strong>Note:</strong> I don't work in video tracking, 2D animation, or audio models day
+          to day, and I didn't become an expert in all three overnight. I leaned heavily on AI tools
+          and coding agents across this whole experiment to write the code, generate synthetic
+          training voices, and help draft the docs and this article, while testing on my phone and
+          nudging things back in line until he looked and acted like Alf.
         </p>
       </header>
 
@@ -656,7 +672,7 @@ function EnglishArticle({
             On an iPhone you could feel nothing at all under your thumb: iOS blocks standard browser
             vibration, and the physical <em>Silent</em> switch on the side of the phone mutes normal
             web audio. Pairing Safari's subtle switch tap with a very low sound pulse on the media
-            channel let you feel each front paw hit the ground and his weight settle into a sit.
+            channel let you feel your hand cues, petting, and his weight settling into a sit.
           </li>
           <li>
             In early tests, luring him into a <em>Sit</em> required dragging your finger right over
@@ -708,12 +724,12 @@ function EnglishArticle({
         </p>
         <p>
           So I trained a tiny model that runs on the phone itself, without sending microphone audio
-          anywhere and without having recorded a single sample of my own voice yet. To get off the
-          ground, I used AI-generated Romanian voices for the five commands and for close-sounding
-          words to ignore (like <em>călcat</em>, <em>șase</em>, or <em>lasă</em>, which rhyme with
-          his actual cues). To make Alf react the moment you open your mouth, listening happens in
-          two steps: the instant he hears your voice he perks his ears, and right after you finish
-          the word he carries out the command.
+          anywhere. I recorded myself on my phone speaking the commands around the house, then
+          padded that set out with AI-generated Romanian voices (to cover different voice timbres,{" "}
+          <em>"Stop"</em>, which I added last, and close-sounding words to ignore like{" "}
+          <em>călcat</em>, <em>șase</em>, or <em>lasă</em>). To make Alf react the moment you open
+          your mouth, listening happens in two steps: the instant he hears your voice he perks his
+          ears, and right after you finish the word he carries out the command.
         </p>
         <p>
           Left on their own, those AI-generated voices produced plenty of junk at first too: early
@@ -729,9 +745,9 @@ function EnglishArticle({
           That's why the microphone button still carries a <strong>Beta</strong> tag. I ironed out
           those rough edges one by one, including LinkedIn and WhatsApp's built-in browsers on
           iPhones, where trying to bounce straight into Safari froze the sound until you hit Refresh
-          (so the page now simply copies the link for you). The natural next step is recording my
-          own real voice on top of the synthetic set so it learns how people actually talk to a dog
-          outdoors.
+          (so the page now simply copies the link for you). The natural next step is gathering
+          recordings from more real voices and outdoor street noise, including real samples for{" "}
+          <em>"Stop"</em>, which still runs on synthetic voices alone.
         </p>
       </section>
 

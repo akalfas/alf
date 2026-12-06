@@ -1119,6 +1119,22 @@ html:has(.story-shell) body {
   max-width: 62ch;
 }
 
+.story-ai-note {
+  margin: 1.45rem 0 0;
+  padding: 0.9rem 1.1rem;
+  max-width: 62ch;
+  border-left: 3px solid var(--accent-terracotta);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background-color: var(--surface-subtle);
+  font-size: clamp(1.2rem, 1.16rem + 0.1vw, 1.22rem);
+  line-height: 1.68;
+  color: var(--ink-secondary);
+}
+
+.story-ai-note strong {
+  color: var(--ink-primary);
+}
+
 .story-section {
   margin-top: 3rem;
   padding-top: 2.35rem;
