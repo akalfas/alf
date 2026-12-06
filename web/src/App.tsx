@@ -14,6 +14,7 @@ import {
   RawRigBundle,
   TelemetrySnapshot,
 } from "./engine/alfEngine";
+import { ReviewStoryPage } from "./story/ReviewStoryPage";
 import { StoryPage } from "./story/StoryPage";
 import { StoryLang } from "./story/StoryWidgets";
 import {
@@ -51,9 +52,21 @@ function fetchRigBundleOnce(): Promise<RawRigBundle> {
   return rigBundlePromise;
 }
 
+type AppView = "stage" | "story" | "review" | "voice";
+
 function isStoryPath(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, "").toLowerCase();
   return clean === "/povestea" || clean === "/story";
+}
+
+function isReviewPath(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, "").toLowerCase();
+  return (
+    clean === "/sub-capota" ||
+    clean === "/under-the-hood" ||
+    clean === "/story-review" ||
+    clean === "/review"
+  );
 }
 
 function isVoiceLabPath(pathname: string): boolean {
@@ -61,8 +74,9 @@ function isVoiceLabPath(pathname: string): boolean {
   return clean === "/voice-lab" || clean === "/voice";
 }
 
-function detectInitialView(): "stage" | "story" | "voice" {
+function detectInitialView(): AppView {
   if (isVoiceLabPath(window.location.pathname)) return "voice";
+  if (isReviewPath(window.location.pathname)) return "review";
   if (isStoryPath(window.location.pathname)) return "story";
   return "stage";
 }
@@ -75,7 +89,9 @@ function detectStoryLangFromLocation(): StoryLang {
   if (qLang === "en") return "en";
   if (qLang === "ro") return "ro";
   const clean = window.location.pathname.replace(/\/+$/, "").toLowerCase();
-  return clean === "/story" ? "en" : "ro";
+  return clean === "/story" || clean === "/under-the-hood" || clean === "/story-review"
+    ? "en"
+    : "ro";
 }
 
 export function App() {
@@ -87,7 +103,7 @@ export function App() {
   const voiceToastTimerRef = useRef<number | null>(null);
   const lastVoiceActivityMsRef = useRef<number>(0);
 
-  const [view, setView] = useState<"stage" | "story" | "voice">(detectInitialView);
+  const [view, setView] = useState<AppView>(detectInitialView);
   const [storyLang, setStoryLang] = useState<StoryLang>(detectStoryLangFromLocation);
   const [bundleData, setBundleData] = useState<RawRigBundle | null>(null);
   const [ready, setReady] = useState(false);
@@ -168,16 +184,20 @@ export function App() {
   }, []);
 
   const navigateTo = useCallback(
-    (target: "stage" | "story" | "voice", explicitLang?: StoryLang) => {
+    (target: AppView, explicitLang?: StoryLang) => {
       const nextLang = explicitLang ?? storyLang;
       const nextUrl =
         target === "voice"
           ? "/voice-lab"
-          : target === "story"
+          : target === "review"
             ? nextLang === "en"
-              ? "/story"
-              : "/povestea"
-            : "/";
+              ? "/under-the-hood"
+              : "/sub-capota"
+            : target === "story"
+              ? nextLang === "en"
+                ? "/story"
+                : "/povestea"
+              : "/";
       if (window.location.pathname !== nextUrl) {
         window.history.pushState({}, "", nextUrl);
       }
@@ -191,13 +211,23 @@ export function App() {
     [storyLang]
   );
 
-  const handleSwitchStoryLang = useCallback((nextLang: StoryLang) => {
-    setStoryLang(nextLang);
-    const nextUrl = nextLang === "en" ? "/story" : "/povestea";
-    if (window.location.pathname !== nextUrl) {
-      window.history.replaceState({}, "", nextUrl);
-    }
-  }, []);
+  const handleSwitchStoryLang = useCallback(
+    (nextLang: StoryLang) => {
+      setStoryLang(nextLang);
+      const nextUrl =
+        view === "review"
+          ? nextLang === "en"
+            ? "/under-the-hood"
+            : "/sub-capota"
+          : nextLang === "en"
+            ? "/story"
+            : "/povestea";
+      if (window.location.pathname !== nextUrl) {
+        window.history.replaceState({}, "", nextUrl);
+      }
+    },
+    [view]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -688,6 +718,19 @@ export function App() {
         lang={storyLang}
         onSwitchLang={handleSwitchStoryLang}
         onOpenStage={() => navigateTo("stage")}
+        onOpenPart2={() => navigateTo("review")}
+      />
+    );
+  }
+
+  if (view === "review") {
+    return (
+      <ReviewStoryPage
+        bundle={bundleData}
+        lang={storyLang}
+        onSwitchLang={handleSwitchStoryLang}
+        onOpenStage={() => navigateTo("stage")}
+        onOpenPart1={() => navigateTo("story")}
       />
     );
   }

@@ -834,6 +834,10 @@ body {
   gap: 0.35rem;
 }
 
+.seg-group-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .seg-btn {
   min-height: 44px;
   padding: 0.32rem 0.35rem;
@@ -1119,6 +1123,45 @@ html:has(.story-shell) body {
   max-width: 62ch;
 }
 
+.story-lede-followup {
+  margin-top: 1rem;
+}
+
+.story-episode-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 1.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.story-episode-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.42rem 0.88rem;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: clamp(0.97rem, 0.94rem + 0.08vw, 1.01rem);
+  font-weight: 600;
+  color: var(--ink-secondary);
+  text-decoration: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.story-episode-pill:hover {
+  color: var(--ink-primary);
+}
+
+.story-episode-pill.is-current {
+  background-color: var(--surface-card);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-card);
+}
+
 .story-ai-note {
   margin: 1.45rem 0 0;
   padding: 0.9rem 1.1rem;
@@ -1362,9 +1405,228 @@ html:has(.story-shell) body {
 
 .story-back-link:focus-visible,
 .story-lang-btn:focus-visible,
+.story-episode-pill:focus-visible,
+.story-next-part-link:focus-visible,
 .story-cta-btn:focus-visible {
   outline: 2px solid var(--accent-terracotta);
   outline-offset: 2px;
+}
+
+.story-next-part-card {
+  margin-top: 2.2rem;
+  padding: 1.35rem 1.4rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.1rem;
+}
+
+.story-next-part-card strong {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.16rem, 1.1rem + 0.2vw, 1.28rem);
+  line-height: 1.32;
+  color: var(--ink-primary);
+  max-width: 48ch;
+}
+
+.story-next-part-card p {
+  margin: 0.45rem 0 0;
+  font-size: clamp(1.04rem, 1rem + 0.1vw, 1.08rem);
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  max-width: 52ch;
+}
+
+.story-next-part-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0.62rem 1.15rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-primary);
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.story-next-part-link:hover {
+  border-color: var(--accent-terracotta);
+  color: var(--accent-terracotta);
+}
+
+@media (max-width: 560px) {
+  .story-next-part-link {
+    width: 100%;
+  }
+}
+
+.review-bars-wrap {
+  padding: 1.25rem 1.25rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  background-color: var(--surface-page);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.review-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.review-bar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.review-bar-label {
+  font-size: clamp(1.02rem, 0.98rem + 0.08vw, 1.06rem);
+  line-height: 1.48;
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.review-bar-num {
+  font-family: var(--font-mono);
+  font-size: 0.94rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-forest);
+  white-space: nowrap;
+}
+
+.review-bar-num.is-accent {
+  color: var(--accent-terracotta);
+}
+
+.review-bar-track {
+  height: 14px;
+  width: 100%;
+  border-radius: 999px;
+  background-color: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.review-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.review-bar-fill.is-stage {
+  background-color: var(--accent-forest);
+}
+
+.review-bar-fill.is-voice {
+  background-color: var(--accent-terracotta);
+}
+
+.review-paw-stage {
+  height: clamp(230px, 36vw, 310px);
+}
+
+.review-zoom-badge {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.75rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.32rem 0.68rem;
+  border-radius: 999px;
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-mono);
+  font-size: clamp(0.78rem, 0.75rem + 0.08vw, 0.84rem);
+  font-weight: 600;
+  color: var(--accent-terracotta);
+  pointer-events: none;
+}
+
+.review-ledger-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background-color: var(--surface-page);
+}
+
+.review-ledger-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.95rem;
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.review-ledger-item:first-child {
+  border-top: none;
+}
+
+.review-ledger-no {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-terracotta);
+  padding-top: 0.14rem;
+}
+
+.review-ledger-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.review-ledger-title {
+  font-size: clamp(1.08rem, 1.04rem + 0.08vw, 1.12rem);
+  line-height: 1.38;
+  color: var(--ink-primary);
+}
+
+.review-ledger-meta {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+
+.review-ledger-desc {
+  margin: 0.32rem 0 0 !important;
+  font-size: clamp(1.02rem, 0.99rem + 0.06vw, 1.06rem) !important;
+  line-height: 1.58 !important;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 560px) {
+  .review-ledger-title-row {
+    flex-direction: column;
+    gap: 0.16rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-episode-pill,
+  .story-next-part-link,
+  .story-cta-btn,
+  .story-lang-btn {
+    transition: none;
+  }
 }
 
 @media (max-width: 680px) {

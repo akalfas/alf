@@ -2,7 +2,7 @@
 
 Alf is my dog, a Norwegian Elkhound. I recorded a short clip of him on my phone while we walked down the street together ([`pipeline/samples/alf_street_8s.mp4`](pipeline/samples/alf_street_8s.mp4)) and wanted to see if I could keep the exact rhythm of his walk inside a simple ink drawing you can interact with in the browser.
 
-Live stage: [alf.cotlacot.ro](https://alf.cotlacot.ro) *(best on a phone rotated to Landscape)*. You can also read the [making-of article with interactive demos](https://alf.cotlacot.ro/story) (also available [in Romanian](https://alf.cotlacot.ro/povestea)).
+Live stage: [alf.cotlacot.ro](https://alf.cotlacot.ro) *(best on a phone rotated to Landscape)*. You can also read [Part 1: the making-of with interactive demos](https://alf.cotlacot.ro/story) ([RO](https://alf.cotlacot.ro/povestea)) and [Part 2: under the hood](https://alf.cotlacot.ro/under-the-hood) ([RO](https://alf.cotlacot.ro/sub-capota)).
 
 > **Note on AI use:** I don't work in computer vision, 2D character rigging, or audio ML day to day. I leaned heavily on AI coding agents and models as tools to write the Python and TypeScript code, generate synthetic training voices, and draft the documentation, testing on real phones and adjusting wherever the output drifted.
 

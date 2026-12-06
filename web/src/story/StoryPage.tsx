@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { RawRigBundle } from "../engine/alfEngine";
+import { StoryEpisodeNav } from "./ReviewStoryPage";
 import { AntiPinchWidget, LiveAlfEmbed, StoryLang, StoryVideo } from "./StoryWidgets";
 
 export function StoryPage({
@@ -7,11 +8,13 @@ export function StoryPage({
   lang,
   onSwitchLang,
   onOpenStage,
+  onOpenPart2,
 }: {
   bundle: RawRigBundle | null;
   lang: StoryLang;
   onSwitchLang: (next: StoryLang) => void;
   onOpenStage: () => void;
+  onOpenPart2: () => void;
 }) {
   const isEn = lang === "en";
 
@@ -64,9 +67,17 @@ export function StoryPage({
       </header>
 
       {isEn ? (
-        <EnglishArticle bundle={bundle} onOpenStage={onOpenStage} />
+        <EnglishArticle
+          bundle={bundle}
+          onOpenStage={onOpenStage}
+          onOpenPart2={onOpenPart2}
+        />
       ) : (
-        <RomanianArticle bundle={bundle} onOpenStage={onOpenStage} />
+        <RomanianArticle
+          bundle={bundle}
+          onOpenStage={onOpenStage}
+          onOpenPart2={onOpenPart2}
+        />
       )}
     </div>
   );
@@ -75,14 +86,22 @@ export function StoryPage({
 function RomanianArticle({
   bundle,
   onOpenStage,
+  onOpenPart2,
 }: {
   bundle: RawRigBundle | null;
   onOpenStage: () => void;
+  onOpenPart2: () => void;
 }) {
   return (
     <article className="story-article">
       <header className="story-hero">
-        <p className="story-eyebrow">Povestea din spatele proiectului</p>
+        <StoryEpisodeNav
+          activePart={1}
+          lang="ro"
+          onOpenPart1={() => {}}
+          onOpenPart2={onOpenPart2}
+        />
+        <p className="story-eyebrow">Povestea din spatele proiectului · Partea 1</p>
         <h1 className="story-title">
           Cum l-am adus pe Alf, câinele meu, dintr-un clip de pe stradă într-o ilustrație vie pe web
         </h1>
@@ -399,6 +418,30 @@ function RomanianArticle({
           </figcaption>
         </figure>
 
+        <div className="story-next-part-card">
+          <div>
+            <span className="story-lab-kicker">Continuarea poveștii · Partea a doua</span>
+            <strong>
+              Șase manuale de specialitate, un câine adevărat și întrebarea „contribuția mea unde
+              e?”
+            </strong>
+            <p>
+              Ce a scos la iveală review-ul făcut la rece după lansare și unde se termină ce știe
+              AI-ul din cărți.
+            </p>
+          </div>
+          <a
+            href="/sub-capota"
+            className="story-next-part-link"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenPart2();
+            }}
+          >
+            Citește Partea 2 →
+          </a>
+        </div>
+
         <div className="story-cta-box">
           <div>
             <strong>Ieși cu Alf pe potecă pe tot ecranul</strong>
@@ -427,14 +470,22 @@ function RomanianArticle({
 function EnglishArticle({
   bundle,
   onOpenStage,
+  onOpenPart2,
 }: {
   bundle: RawRigBundle | null;
   onOpenStage: () => void;
+  onOpenPart2: () => void;
 }) {
   return (
     <article className="story-article">
       <header className="story-hero">
-        <p className="story-eyebrow">Behind the project</p>
+        <StoryEpisodeNav
+          activePart={1}
+          lang="en"
+          onOpenPart1={() => {}}
+          onOpenPart2={onOpenPart2}
+        />
+        <p className="story-eyebrow">Behind the project · Part One</p>
         <h1 className="story-title">
           How I brought my dog Alf from a phone clip on the street into a living ink drawing on the web
         </h1>
@@ -750,6 +801,29 @@ function EnglishArticle({
             stride on the right.
           </figcaption>
         </figure>
+
+        <div className="story-next-part-card">
+          <div>
+            <span className="story-lab-kicker">Follow-up · Part Two</span>
+            <strong>
+              Six textbooks, a real dog, and the question &ldquo;where was my contribution?&rdquo;
+            </strong>
+            <p>
+              What came out of a cold review after launch, and where textbook intelligence stops
+              short of human empathy.
+            </p>
+          </div>
+          <a
+            href="/under-the-hood"
+            className="story-next-part-link"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenPart2();
+            }}
+          >
+            Read Part 2 →
+          </a>
+        </div>
 
         <div className="story-cta-box">
           <div>
