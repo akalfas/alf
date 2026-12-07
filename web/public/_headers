@@ -15,5 +15,11 @@
 /story
   Cache-Control: no-cache, no-store, must-revalidate
 
+/sub-capota
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/under-the-hood
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /alf_rig_bundle.json
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
