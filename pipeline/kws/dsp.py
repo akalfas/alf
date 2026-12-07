@@ -181,19 +181,20 @@ class LogMelExtractorTorch(torch.nn.Module):
         frames = waveforms.unfold(dimension=-1, size=WIN_LENGTH, step=HOP_LENGTH)
         windowed = frames * self.hann_window.unsqueeze(0).unsqueeze(0)
 
-        # Right-pad from 400 -> 512 samples
+        # Right-pad from 400 -> 512 samples and run FFT + stats in float64 to match `np.fft.rfft` & `logMel.ts`
         padded = torch.nn.functional.pad(windowed, (0, N_FFT - WIN_LENGTH), mode="constant", value=0.0)
-        spectrum = torch.fft.rfft(padded, n=N_FFT, dim=-1)
-        power = spectrum.real.square() + spectrum.imag.square()  # [B, 98, 257]
+        spectrum = torch.fft.rfft(padded.to(torch.float64), n=N_FFT, dim=-1)
+        power = spectrum.real.to(torch.float32).square() + spectrum.imag.to(torch.float32).square()  # [B, 98, 257]
 
         # [40, 257] @ [B, 257, 98] -> [B, 40, 98]
         mel_energy = torch.matmul(self.mel_basis, power.transpose(-1, -2))
         log_mel = torch.log(torch.clamp(mel_energy, min=MEL_EPS))
 
-        mean = log_mel.mean(dim=(-2, -1), keepdim=True)
-        std = torch.sqrt(torch.mean((log_mel - mean).square(), dim=(-2, -1), keepdim=True))
+        log_mel_f64 = log_mel.to(torch.float64)
+        mean = log_mel_f64.mean(dim=(-2, -1), keepdim=True)
+        std = torch.sqrt(torch.mean((log_mel_f64 - mean).square(), dim=(-2, -1), keepdim=True))
         std = torch.clamp(std, min=NORM_STD_FLOOR)
-        return (log_mel - mean) / std
+        return (log_mel - mean.to(torch.float32)) / std.to(torch.float32)
 
 
 def trim_silence(

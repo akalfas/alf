@@ -69,19 +69,21 @@ For one-time trust on an iPhone, AirDrop the generated Root CA (`web/.certs/alf-
 
 ```bash
 cd web
-npm test        # Verifies < 1e-4 logit parity between Python and onnxruntime-web WASM
-npm run build   # Typechecks and builds static assets into web/dist/
+npm run lint    # Runs ESLint across TypeScript sources and tests
+npm test        # Runs gesture hysteresis, KWS gating, 24-bone/perf invariants, and < 1e-4 ONNX parity tests
+npm run build   # Typechecks, builds static assets, and pre-renders bilingual story HTML into web/dist/
 ```
 
 `npm run deploy` deploys `web/dist/` to Cloudflare Workers Static Assets via Wrangler. Before running it on your own fork, sign in with `npx wrangler login` and update `web/wrangler.jsonc` (either replace the `alf.cotlacot.ro` custom domain route with your own domain, or remove `routes` and set `"workers_dev": true`).
 
 ## Rebuilding the character rig (optional, Python 3.11+)
 
-Set up a Python virtual environment from the repository root (tested on Python 3.13):
+Set up a Python virtual environment from the repository root (direct dependencies are listed in [`pipeline/requirements.in`](pipeline/requirements.in) and [`pyproject.toml`](pyproject.toml); [`pipeline/requirements.txt`](pipeline/requirements.txt) holds the pinned lockfile tested on Python 3.13):
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r pipeline/requirements.txt
+.venv/bin/python -m unittest discover -s pipeline/tests -v
 ```
 
 If you edit the standing vector illustration (`pipeline/assets/alf-clean-contur.svg`) or movement blending rules (`pipeline/skinned_alf.py`, `pipeline/alf_dresaj.py`), re-export the browser bundle with:

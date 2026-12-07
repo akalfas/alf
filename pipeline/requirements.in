@@ -1,0 +1,23 @@
+# Direct top-level Python dependencies for `pipeline/`
+# (`pipeline/requirements.txt` holds the pinned transitive lockfile snapshot).
+
+# 1. Core Audio DSP & Romanian Keyword Spotting (`pipeline/kws/`)
+numpy>=2.0
+scipy>=1.14
+soundfile>=0.12
+torch>=2.4
+onnx>=1.17
+onnxscript>=0.1
+onnxruntime>=1.19
+
+# 2. Offline Dog Pose Tracking & 2D Vector Rigging (`pipeline/*.py`)
+opencv-python-headless>=4.10
+skia-python>=130.0
+Pillow>=10.4
+torchvision>=0.19
+transformers>=4.46
+huggingface_hub>=0.26
+
+# 3. Optional Synthetic TTS Generation (`pipeline/kws/generate_synthetic.py`)
+httpx>=0.27
+python-dotenv>=1.0

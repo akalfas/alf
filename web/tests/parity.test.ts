@@ -43,7 +43,49 @@ describe("Python <-> TypeScript Log-Mel & ONNX Runtime Web WASM Parity", () => {
     readFileSync(resolve(fixturesDir, "parity_fixture.json"), "utf-8")
   ) as ParityFixture;
 
+  const adversarialFixture = JSON.parse(
+    readFileSync(resolve(fixturesDir, "adversarial_dsp_fixture.json"), "utf-8")
+  ) as { window_samples: number; cases: { name: string; expected_log_mel: number[][] }[] };
+
   const extractor = new LogMelExtractor(filterbank);
+
+  it("matches Python Log-Mel within < 1e-5 on adversarial signals (silence, DC offset, clipping, impulse, Nyquist)", () => {
+    const n = adversarialFixture.window_samples;
+    const signals: Record<string, Float32Array> = {
+      all_zeros_silence: new Float32Array(n),
+      dc_offset_plus_05: new Float32Array(n).fill(0.5),
+      full_scale_clipped_square: Float32Array.from({ length: n }, (_, i) =>
+        i % 64 < 32 ? 1.0 : -1.0
+      ),
+      single_sample_impulse_8000: (() => {
+        const b = new Float32Array(n);
+        b[8000] = 1.0;
+        return b;
+      })(),
+      nyquist_alternating_05: Float32Array.from({ length: n }, (_, i) =>
+        i % 2 === 0 ? 0.5 : -0.5
+      ),
+    };
+
+    for (const testCase of adversarialFixture.cases) {
+      const wav = signals[testCase.name];
+      expect(wav, `Missing generator for ${testCase.name}`).toBeDefined();
+      const actualMel = extractor.extract(wav);
+
+      let maxDiff = 0;
+      for (let m = 0; m < parityFixture.n_mels; m++) {
+        for (let t = 0; t < parityFixture.num_frames; t++) {
+          const actual = actualMel[m * parityFixture.num_frames + t];
+          expect(Number.isFinite(actual)).toBe(true);
+          const expected = testCase.expected_log_mel[m][t];
+          const diff = Math.abs(actual - expected);
+          if (diff > maxDiff) maxDiff = diff;
+        }
+      }
+
+      expect(maxDiff, `Adversarial Log-Mel mismatch on "${testCase.name}"`).toBeLessThan(1e-5);
+    }
+  });
 
   it("matches Python Log-Mel spectrogram within < 1e-5 max absolute error across all fixtures", () => {
     for (const testCase of parityFixture.cases) {

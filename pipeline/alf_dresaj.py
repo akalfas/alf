@@ -354,9 +354,6 @@ def build_motion_library(svg_path: Path = DEFAULT_SKIN_SVG) -> MotionLibrary:
     raw_loop_bones: list[list[tuple[np.ndarray, np.ndarray]]] = []
     raw_lifts = np.zeros((n_loop, 4), dtype=np.float64)
 
-    fn_spec = rig.limb_specs["fore_near"]
-    ff_spec = rig.limb_specs["fore_far"]
-
     # In IMG_3333 the front paws had a small perspective offset (~26 SVG units) relative to the rear;
     # zero it out during stance so all 4 paws plant directly on the ground line
     fn_min_lift = min(st_alf[f_start + k].paw_shadows[2][2] for k in range(n_loop))
@@ -383,7 +380,6 @@ def build_motion_library(svg_path: Path = DEFAULT_SKIN_SVG) -> MotionLibrary:
     blend_w = 8
     loop_bones = [_clone_bones(b) for b in raw_loop_bones]
     loop_lifts = raw_lifts.copy()
-    st_seam = st_alf[f_start + n_loop : f_start + n_loop + blend_w]
     for j in range(blend_w):
         idx_tail_f = n_loop - blend_w + j
         alpha = (j + 1) / (blend_w + 1)

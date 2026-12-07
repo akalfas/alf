@@ -1,0 +1,42 @@
+[project]
+name = "alf-motion-pipeline"
+version = "1.0.0"
+description = "Offline 2D canine pose-rigging and Romanian keyword-spotting pipeline for Alf"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.14",
+  "soundfile>=0.12",
+  "torch>=2.4",
+  "onnx>=1.17",
+  "onnxscript>=0.1",
+  "onnxruntime>=1.19",
+]
+
+[project.optional-dependencies]
+vision = [
+  "opencv-python-headless>=4.10",
+  "skia-python>=130.0",
+  "Pillow>=10.4",
+  "torchvision>=0.19",
+  "transformers>=4.46",
+  "huggingface_hub>=0.26",
+]
+tts = [
+  "httpx>=0.27",
+  "python-dotenv>=1.0",
+]
+dev = [
+  "ruff>=0.8",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 115
+src = ["pipeline"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "UP"]
+ignore = ["B007", "B023", "B905", "E741"]

@@ -13,6 +13,7 @@
  *   `sit`, and `down` are procedural reference postures blended in polar angle space (`blendBonesPolar`)
  *   with dual-quaternion-style perpendicular scaling (`invGamma`) so tight hock bends do not pinch thin.
  */
+import { GestureInterpreter } from "./gestureInterpreter";
 import { TactileFeedback } from "./haptics";
 import { NordicParkScenery } from "./nordicScenery";
 
@@ -246,20 +247,7 @@ export class AlfInteractiveEngine {
   private ghostActive = false;
 
   // "Handler's Hand" interactive state (touch / mouse luring, swipe gestures, petting)
-  private pointerDown = false;
-  private pointerStartX = 0;
-  private pointerStartY = 0;
-  private pointerX = 0;
-  private pointerY = 0;
-  private pointerDownSimTime = 0;
-  private pointerTravel = 0;
-  private startedOnAlf = false;
-  private isPetting = false;
-  private lureWalkActive = false;
-  private lureAnchorY = 0;
-  private lureLatchedZone: "none" | "sit" | "down" = "none";
-  private lureLatchedX = 0;
-  private lastLureCmdTime = -10;
+  readonly gestures = new GestureInterpreter();
   private lastFlipTime = -10;
   private petPleasure = 0;
   private customGazeDeg = 0;
@@ -498,33 +486,13 @@ export class AlfInteractiveEngine {
 
   handlePointerDown(px: number, py: number): void {
     this.haptics.unlockFromUserGesture(true);
-    this.pointerDown = true;
-    this.pointerStartX = px;
-    this.pointerStartY = py;
-    this.pointerX = px;
-    this.pointerY = py;
-    this.lureAnchorY = py;
-    this.lureLatchedZone = "none";
-    this.lureLatchedX = px;
-    this.pointerDownSimTime = this.simTime;
-    this.pointerTravel = 0;
-    this.startedOnAlf = this.hitTestAlf(px, py);
-    this.isPetting = false;
-    this.lureWalkActive = false;
+    this.gestures.onPointerDown(px, py, this.simTime, this.hitTestAlf(px, py));
     if (this.autoTrainer) this.autoTrainer = false;
   }
 
   handlePointerMove(px: number, py: number): void {
-    if (!this.pointerDown) return;
-    const segDist = Math.hypot(px - this.pointerX, py - this.pointerY);
-    this.pointerTravel += segDist;
-    this.pointerX = px;
-    this.pointerY = py;
-
-    // Petting starts ONLY when the touch began directly on Alf's body
-    // (never during external luring, preventing jitter near his head!)
-    if (this.startedOnAlf && !this.lureWalkActive && this.hitTestAlf(px, py) && this.pointerTravel > 22) {
-      this.isPetting = true;
+    const { petStroke } = this.gestures.onPointerMove(px, py, this.hitTestAlf(px, py));
+    if (petStroke) {
       this.petPleasure = Math.min(1, this.petPleasure + 0.22);
       this.happyWagTimer = Math.max(this.happyWagTimer, 0.85);
       this.haptics.petStroke(false);
@@ -539,84 +507,31 @@ export class AlfInteractiveEngine {
   }
 
   handlePointerUp(px: number, py: number): void {
-    if (!this.pointerDown) return;
-    this.pointerDown = false;
-    const holdDur = this.simTime - this.pointerDownSimTime;
-    const dx = px - this.pointerStartX;
-    const dy = py - this.pointerStartY;
-    const dist = Math.hypot(dx, dy);
-
+    const action = this.gestures.onPointerUp(px, py, this.simTime, {
+      headPx: this.lastHeadPx,
+      postureAfter: this.postureAfter,
+      facing: this.facing,
+    });
     this.hasCustomGaze = false;
-    this.lureLatchedZone = "none";
 
-    if (this.isPetting) {
-      this.isPetting = false;
-      return;
-    }
-
-    if (this.lureWalkActive) {
-      this.lureWalkActive = false;
-      if (this.postureAfter === "walk") {
-        this.issueCommand("stop", false, true);
+    if (action.type === "stop_lure_walk") {
+      this.issueCommand("stop", false, true);
+    } else if (action.type === "give_treat") {
+      this.giveTreat(action.originPx);
+    } else if (action.type === "heel_direction") {
+      if (this.facing !== action.facing) {
+        this.facing = action.facing;
       }
-      return;
-    }
-
-    // 1. Quick gesture (under 0.34s): Hand cues / Treat toss!
-    if (holdDur < 0.34) {
-      const vel = dist / Math.max(holdDur, 0.03);
-      const distToHeadEnd = Math.hypot(px - this.lastHeadPx[0], py - this.lastHeadPx[1]);
-      const distToHeadStart = Math.hypot(
-        this.pointerStartX - this.lastHeadPx[0],
-        this.pointerStartY - this.lastHeadPx[1]
-      );
-
-      // Direct tap on Alf -> give him a treat!
-      if (dist < 16 && this.startedOnAlf) {
-        this.giveTreat([px, py - 55]);
-        return;
+      this.issueCommand(action.command, false, true);
+    } else if (action.type === "command") {
+      if (action.perkSprings) {
+        this.earSpring.vel += 34;
+        this.tailSpring.vel += 26;
+        this.tutorialTapPulse = 1.0;
       }
-
-      // Quick flick toward Alf's head -> toss a treat from the finger!
-      if (dist > 34 && vel > 460 && distToHeadEnd < distToHeadStart - 25 && distToHeadEnd < 240) {
-        this.giveTreat([this.pointerStartX, this.pointerStartY]);
-        return;
-      }
-
-      // Short upward swipe -> SIT cue!
-      if (dy < -34 && Math.abs(dy) > 1.2 * Math.abs(dx)) {
-        this.issueCommand("sezi", false, true);
-        this.advanceTutorialOnAction("sit");
-        return;
-      }
-
-      // Short downward swipe -> DOWN cue!
-      if (dy > 34 && Math.abs(dy) > 1.2 * Math.abs(dx)) {
-        this.issueCommand("culcat", false, true);
-        this.advanceTutorialOnAction("down");
-        return;
-      }
-
-      // Lateral LEFT / RIGHT swipe -> HEEL cue in that direction!
-      if (Math.abs(dx) > 40 && Math.abs(dx) > 1.2 * Math.abs(dy)) {
-        const wantFacing: 1 | -1 = dx >= 0 ? 1 : -1;
-        if (this.facing !== wantFacing) {
-          this.facing = wantFacing;
-        }
-        this.issueCommand("la_pas", false, true);
-        return;
-      }
-
-      // Short tap in open space -> STOP (if walking) or lively ear/tail perk + guide pulse!
-      if (dist < 16) {
-        if (this.postureAfter === "walk") {
-          this.issueCommand("stop", false, true);
-        } else {
-          this.earSpring.vel += 34;
-          this.tailSpring.vel += 26;
-          this.tutorialTapPulse = 1.0;
-          this.issueCommand("pe_loc", false, true);
-        }
+      this.issueCommand(action.command, false, true);
+      if (action.tutorialAchieved) {
+        this.advanceTutorialOnAction(action.tutorialAchieved);
       }
     }
   }
@@ -657,7 +572,7 @@ export class AlfInteractiveEngine {
       }
     }
 
-    if (!this.isPetting && this.petPleasure > 0) {
+    if (!this.gestures.isPetting && this.petPleasure > 0) {
       this.petPleasure = Math.max(0, this.petPleasure - dt * 1.25);
     }
     for (let i = this.petHearts.length - 1; i >= 0; i--) {
@@ -670,7 +585,7 @@ export class AlfInteractiveEngine {
       if (this.groundRipples[i].life <= 0) this.groundRipples.splice(i, 1);
     }
 
-    if (!this.pointerDown || this.isPetting) {
+    if (!this.gestures.isActivelyLuring) {
       // While the visual guide is active and the screen isn't touched, Alf curiously tracks the animated target!
       if (this.onboardingEnabled && this.tutorialStep < 3 && this.ghostActive) {
         const dxG = (this.ghostTargetPx[0] - this.lastHeadPx[0]) * this.facing;
@@ -687,127 +602,32 @@ export class AlfInteractiveEngine {
       return;
     }
 
-    // 1. Alf tracks the finger position in real time with his head and gaze!
-    const dxHead = (this.pointerX - this.lastHeadPx[0]) * this.facing;
-    const dyHead = this.pointerY - this.lastHeadPx[1];
-    const targetAng = (Math.atan2(dyHead, Math.max(45, dxHead + 65)) * 180) / Math.PI;
-    const clampedGaze = Math.max(-26, Math.min(24, targetAng));
-    this.customGazeDeg = this.hasCustomGaze
-      ? 0.84 * this.customGazeDeg + 0.16 * clampedGaze
-      : clampedGaze;
-    this.hasCustomGaze = true;
+    const stepRes = this.gestures.stepLuring(dt, this.simTime, {
+      restSpineLen: this.bundle.restSpineLen,
+      scale: this.lastScale,
+      dogCxPx: this.lastDogCxPx,
+      groundNearPxY: this.lastGroundNearPxY,
+      headPx: this.lastHeadPx,
+      postureAfter: this.postureAfter,
+      facing: this.facing,
+      lastFlipTime: this.lastFlipTime,
+    });
 
-    // 2. Continuous luring engages after holding the finger down for 0.10s
-    const holdDur = this.simTime - this.pointerDownSimTime;
-    if (holdDur < 0.10) return;
+    if (stepRes.gazeDeg !== null) {
+      this.customGazeDeg = stepRes.gazeDeg;
+      this.hasCustomGaze = true;
+    }
+    if (typeof stepRes.walkSpeedMul === "number") {
+      this.walkSpeedMul = stepRes.walkSpeedMul;
+    }
 
-    const spinePx = Math.max(120, this.bundle.restSpineLen * this.lastScale);
-    const dxDogSigned = (this.pointerX - this.lastDogCxPx) * this.facing;
-    const aheadOfNose = (this.pointerX - this.lastHeadPx[0]) * this.facing;
-    const distToFloor = this.lastGroundNearPxY - this.pointerY;
-
-    // Anti-oscillation cooldown: minimum 0.65s between consecutive posture transitions while luring!
-    const canSwitchPosture = this.simTime - this.lastLureCmdTime >= 0.65;
-
-    // A. Move the hand clearly behind Alf's rump -> turn to follow the hand (0.85s cooldown)
-    if (dxDogSigned < -Math.max(145, 0.88 * spinePx) && this.simTime - this.lastFlipTime >= 0.85) {
+    if (stepRes.action.type === "flip_direction") {
       this.flipDirection(false, true);
-      this.lureAnchorY = this.pointerY;
-      this.lureLatchedZone = "none";
-      return;
-    }
-
-    // Vertical thresholds proportional to Alf's height (effective at ANY distance ahead of him!)
-    const downEnterDist = Math.max(52, 0.34 * spinePx);
-    const downExitDist = downEnterDist + 36;
-    const sitEnterDist = Math.max(150, 0.98 * spinePx);
-    const sitExitDist = sitEnterDist - 38;
-
-    const liftedUpDelta = this.lureAnchorY - this.pointerY;
-    const loweredDownDelta = this.pointerY - this.lureAnchorY;
-
-    // Wide hysteresis unlatching (Schmitt trigger):
-    // once latched into SIT or DOWN via luring, holding the hand steady won't accidentally exit!
-    if (this.lureLatchedZone === "sit") {
-      const movedForwardAgain = (this.pointerX - this.lureLatchedX) * this.facing > 48;
-      if (distToFloor < downEnterDist || loweredDownDelta > 52) {
-        this.lureLatchedZone = "none";
-      } else if (distToFloor < sitExitDist && movedForwardAgain) {
-        this.lureLatchedZone = "none";
+    } else if (stepRes.action.type === "command") {
+      this.issueCommand(stepRes.action.command, false, false, true);
+      if (stepRes.action.tutorialAchieved) {
+        this.advanceTutorialOnAction(stepRes.action.tutorialAchieved);
       }
-    } else if (this.lureLatchedZone === "down") {
-      const movedForwardAgain = (this.pointerX - this.lureLatchedX) * this.facing > 54;
-      if (liftedUpDelta > 44 || distToFloor > sitEnterDist) {
-        this.lureLatchedZone = "none";
-      } else if (distToFloor > downExitDist && movedForwardAgain && liftedUpDelta > 24) {
-        this.lureLatchedZone = "none";
-      }
-    }
-
-    // B. Lure DOWN toward the ground anywhere ahead of Alf -> slide into DOWN!
-    const wantDown =
-      dxDogSigned > -55 &&
-      (distToFloor < downEnterDist ||
-        (loweredDownDelta > 50 && distToFloor < Math.max(96, 0.60 * spinePx)));
-
-    if (wantDown) {
-      if (this.postureAfter !== "down" && canSwitchPosture) {
-        this.lureWalkActive = false;
-        this.lastLureCmdTime = this.simTime;
-        this.lureAnchorY = this.pointerY;
-        this.lureLatchedZone = "down";
-        this.lureLatchedX = this.pointerX;
-        this.issueCommand("culcat", false, false, true);
-        this.advanceTutorialOnAction("down");
-      }
-      return;
-    }
-
-    // C. Lure UP anywhere ahead of Alf (no need to reach back over his skull!) -> SIT!
-    // Triggers either by entering the upper zone or by lifting the hand >42px from walk/stand/down!
-    const wantSit =
-      dxDogSigned > -55 &&
-      (distToFloor > sitEnterDist ||
-        (liftedUpDelta > 42 && distToFloor > Math.max(98, 0.62 * spinePx)));
-
-    if (wantSit && this.lureLatchedZone !== "sit") {
-      if (this.postureAfter !== "sit" && canSwitchPosture) {
-        this.lureWalkActive = false;
-        this.lastLureCmdTime = this.simTime;
-        this.lureAnchorY = this.pointerY;
-        this.lureLatchedZone = "sit";
-        this.lureLatchedX = this.pointerX;
-        this.issueCommand("sezi", false, false, true);
-        this.advanceTutorialOnAction("sit");
-      } else if (this.postureAfter === "sit") {
-        this.lureLatchedZone = "sit";
-        this.lureLatchedX = this.pointerX;
-        this.lureAnchorY = this.pointerY;
-      }
-      return;
-    }
-
-    // Stay settled in SIT or DOWN while the hand remains steady in a latched lure zone!
-    if (this.lureLatchedZone === "sit" || this.lureLatchedZone === "down") {
-      return;
-    }
-
-    // Slowly adapt the vertical anchor while moving the hand horizontally along the mid corridor
-    this.lureAnchorY += (this.pointerY - this.lureAnchorY) * Math.min(1, dt * 2.4);
-
-    // D. Lure FORWARD in the mid corridor (wide hysteresis: starts > 98px, stops < 42px)
-    if (aheadOfNose > 98 && distToFloor >= downEnterDist && distToFloor <= sitEnterDist) {
-      this.lureWalkActive = true;
-      this.walkSpeedMul = Math.max(0.74, Math.min(1.32, aheadOfNose / 165));
-      if (this.postureAfter !== "walk" && canSwitchPosture) {
-        this.lastLureCmdTime = this.simTime;
-        this.issueCommand("la_pas", false, false, true);
-      }
-    } else if (this.lureWalkActive && aheadOfNose < 42 && this.postureAfter === "walk") {
-      this.lureWalkActive = false;
-      this.lastLureCmdTime = this.simTime;
-      this.lureAnchorY = this.pointerY;
-      this.issueCommand("stop", false, false, true);
     }
   }
 
@@ -815,7 +635,7 @@ export class AlfInteractiveEngine {
     if (!this.autoTrainer || this.simTime < this.nextAutoCmdTime) return;
 
     const p = this.postureAfter;
-    let nextCmd: CommandId = "sezi";
+    let nextCmd: CommandId;
     const r = Math.random();
 
     if (p === "walk") {
@@ -885,7 +705,7 @@ export class AlfInteractiveEngine {
     const prevWorldXForCam = this.dogWorldX;
 
     let bones: BonePair[];
-    let lifts: [number, number, number, number] = [0, 0, 0, 0];
+    let lifts: [number, number, number, number];
 
     if (this.postureAfter === "walk") {
       const wWalk = smoothstep(0, 0.36, effT);
@@ -927,7 +747,7 @@ export class AlfInteractiveEngine {
       const p0 = this.postureBefore;
       const p1 = this.postureAfter;
       const targetB = this.poses[p1];
-      let anchorKind: "hind" | "fore" = "hind";
+      let anchorKind: "hind" | "fore";
 
       if (p0 === "sit" && p1 === "down") {
         const dur = 0.64;
@@ -1172,15 +992,16 @@ export class AlfInteractiveEngine {
 
     // 5. Step Nordic scenery (startled birds, curious butterflies, drifting leaves)
     const invSc = 1 / Math.max(this.lastScale, 0.15);
-    const ptrWorldX = this.camWorldX + (this.pointerX - 0.5 * this.lastCanvasW) * invSc;
-    const ptrSvgY = this.bundle.groundNearY + (this.pointerY - this.lastGroundNearPxY) * invSc;
+    const ptrWorldX = this.camWorldX + (this.gestures.pointerX - 0.5 * this.lastCanvasW) * invSc;
+    const ptrSvgY =
+      this.bundle.groundNearY + (this.gestures.pointerY - this.lastGroundNearPxY) * invSc;
     this.scenery.step({
       dt,
       simTime: this.simTime,
       dogWorldX: this.dogWorldX,
       dogSpeedAbs: Math.abs(this.smoothTargetVelX),
       camWorldX: this.camWorldX,
-      pointerDown: this.pointerDown && !this.isPetting,
+      pointerDown: this.gestures.isActivelyLuring,
       pointerWorldX: ptrWorldX,
       pointerSvgY: ptrSvgY,
       groundNearSvgY: this.bundle.groundNearY,
@@ -1585,13 +1406,13 @@ export class AlfInteractiveEngine {
     }
 
     // Draw the tactile "Handler's Hand" lure ring while the finger is held on the stage
-    if (this.pointerDown && !this.isPetting) {
+    if (this.gestures.isActivelyLuring) {
       ctx.save();
       ctx.strokeStyle = "rgba(200, 96, 46, 0.42)";
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 5]);
       ctx.beginPath();
-      ctx.moveTo(this.pointerX, this.pointerY);
+      ctx.moveTo(this.gestures.pointerX, this.gestures.pointerY);
       ctx.lineTo(nosePxX, nosePxY);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -1600,12 +1421,12 @@ export class AlfInteractiveEngine {
       ctx.strokeStyle = "rgba(200, 96, 46, 0.78)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(this.pointerX, this.pointerY, pulseR, 0, Math.PI * 2);
+      ctx.arc(this.gestures.pointerX, this.gestures.pointerY, pulseR, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.fillStyle = "#C97A42";
       ctx.beginPath();
-      ctx.arc(this.pointerX, this.pointerY, 6, 0, Math.PI * 2);
+      ctx.arc(this.gestures.pointerX, this.gestures.pointerY, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -1684,13 +1505,13 @@ export class AlfInteractiveEngine {
 
     // If the user ALREADY has a finger down (e.g. walking in Step 1 and advancing to Step 2/3),
     // anchor the guide arrow right next to their finger so they can continue in one fluid motion!
-    const anchorToFinger = this.pointerDown && !this.isPetting;
+    const anchorToFinger = this.gestures.isActivelyLuring;
 
-    let xStart = 0;
-    let yStart = 0;
-    let xEnd = 0;
-    let yEnd = 0;
-    let label = "";
+    let xStart: number;
+    let yStart: number;
+    let xEnd: number;
+    let yEnd: number;
+    let label: string;
 
     const safeMarginX = 52;
     const clampX = (x: number) => Math.max(safeMarginX, Math.min(W - safeMarginX, x));
@@ -1714,8 +1535,10 @@ export class AlfInteractiveEngine {
           ? "Hold and drag forward · Walk"
           : "Ține apăsat și trage înainte · La pas";
     } else if (this.tutorialStep === 1) {
-      const refX = anchorToFinger ? clampX(this.pointerX) : clampX(nosePxX + dir * Math.max(125, 0.80 * spinePx));
-      const refY = anchorToFinger ? clampY(this.pointerY) : midCorridorY;
+      const refX = anchorToFinger
+        ? clampX(this.gestures.pointerX)
+        : clampX(nosePxX + dir * Math.max(125, 0.80 * spinePx));
+      const refY = anchorToFinger ? clampY(this.gestures.pointerY) : midCorridorY;
       xStart = refX;
       yStart = refY;
       xEnd = refX;
@@ -1726,8 +1549,12 @@ export class AlfInteractiveEngine {
         label = anchorToFinger ? "Acum ridică degetul în sus · Șezi" : "Ține apăsat și ridică în sus · Șezi";
       }
     } else {
-      const refX = anchorToFinger ? clampX(this.pointerX) : clampX(nosePxX + dir * Math.max(120, 0.76 * spinePx));
-      const refY = anchorToFinger ? clampY(this.pointerY) : midCorridorY - 0.12 * spinePx;
+      const refX = anchorToFinger
+        ? clampX(this.gestures.pointerX)
+        : clampX(nosePxX + dir * Math.max(120, 0.76 * spinePx));
+      const refY = anchorToFinger
+        ? clampY(this.gestures.pointerY)
+        : midCorridorY - 0.12 * spinePx;
       xStart = refX;
       yStart = refY;
       xEnd = refX;
