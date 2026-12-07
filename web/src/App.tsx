@@ -183,6 +183,24 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  useEffect(() => {
+    if (view === "story") {
+      document.title =
+        storyLang === "en"
+          ? "Alf, Part 1: Turning a street clip into a live 2D dog"
+          : "Alf, Partea 1: De la o filmare pe stradă la un desen viu";
+    } else if (view === "review") {
+      document.title =
+        storyLang === "en"
+          ? "Part 2 of Alf: Four pixels vs. four megabytes"
+          : "Alf, Partea 2: Patru pixeli pe labă vs. patru megabytes";
+    } else if (view === "voice") {
+      document.title = "Alf — Voice Lab (Cot la Cot)";
+    } else {
+      document.title = "Alf — Dresaj interactiv 2D (Cot la Cot)";
+    }
+  }, [view, storyLang]);
+
   const navigateTo = useCallback(
     (target: AppView, explicitLang?: StoryLang) => {
       const nextLang = explicitLang ?? storyLang;

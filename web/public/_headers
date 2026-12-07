@@ -1,25 +1,38 @@
 /*
-  X-Robots-Tag: noindex, nofollow, noarchive
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
+/collector.html
+  X-Robots-Tag: noindex, nofollow
+
+/voice-lab
+  X-Robots-Tag: noindex, nofollow
+
+/voice
+  X-Robots-Tag: noindex, nofollow
+
 /
   Cache-Control: no-cache, no-store, must-revalidate
+  Link: </llms.txt>; rel="service-doc"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"
 
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
 
 /povestea
   Cache-Control: no-cache, no-store, must-revalidate
+  Link: </llms.txt>; rel="service-doc"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"
 
 /story
   Cache-Control: no-cache, no-store, must-revalidate
+  Link: </llms.txt>; rel="service-doc"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"
 
 /sub-capota
   Cache-Control: no-cache, no-store, must-revalidate
+  Link: </llms.txt>; rel="service-doc"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"
 
 /under-the-hood
   Cache-Control: no-cache, no-store, must-revalidate
+  Link: </llms.txt>; rel="service-doc"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"
 
 /alf_rig_bundle.json
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400

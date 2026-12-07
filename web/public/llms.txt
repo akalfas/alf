@@ -1,0 +1,15 @@
+# Alf (Cot la Cot)
+
+> Experiment web interactiv și studiu de caz în două părți construit de Andrei Kalfas sub umbrela [Cot la Cot](https://cotlacot.ro/), pornind de la o filmare pe stradă cu Alf (Norwegian Elkhound) transformată într-un personaj 2D pe 24 de oase, controlabil cu degetul pe ecran sau prin cinci comenzi vocale în română.
+
+Proiectul arată în practică teza Cot la Cot despre lucrul alături de unelte AI: modelele pot aduce rapid formule din șase domenii tehnice diferite în 34 de fișiere (~15.000 de linii de cod), însă discernământul de produs, relația unui om cu ecranul telefonului și verificarea faptelor la rece vin din meseria specialistului.
+
+## Pagini și articole (Română și Engleză)
+
+- [Scena interactivă cu Alf](https://alf.cotlacot.ro/): Pagina principală unde îl poți ghida pe Alf pe potecă cu degetul sau prin cinci comenzi vocale în română (`Pas`, `Stop`, `Șezi`, `Culcat`, `Bravo`) rulate local în browser.
+- [Partea 1 (RO): Cum l-am adus pe Alf, câinele meu, dintr-un clip de pe stradă într-o ilustrație vie pe web](https://alf.cotlacot.ro/povestea): Povestea construcției pas cu pas, cu demonstrații interactive pentru deformarea conturului pe 24 de oase și recunoașterea comenzilor vocale.
+- [Part 1 (EN): How I brought my dog Alf from a phone clip on the street into a living ink drawing on the web](https://alf.cotlacot.ro/story): Varianta în limba engleză a primei părți.
+- [Partea 2 (RO): Șase manuale de specialitate, un câine adevărat și întrebarea „contribuția mea unde e?”](https://alf.cotlacot.ro/sub-capota): Ce a scos la iveală un review la rece peste cele ~15.000 de linii de cod și asupra textelor publicate (322 KB scena vs. 4 MB vocea în fundal, 136 de înregistrări vocale reale pe disc, chichițe de 4 pixeli pe labă și lipsa de empatie a AI-ului față de utilizatorul real).
+- [Part 2 (EN): Six textbooks, a real dog, and the question "where was my contribution?"](https://alf.cotlacot.ro/under-the-hood): Varianta în limba engleză a părții a doua.
+- [Platforma principală Cot la Cot](https://cotlacot.ro/): Sistemul software de revizie editorială asistată de unde a pornit această abordare de lucru.
+- [Codul sursă pe GitHub](https://github.com/akalfas/alf): Codul Python și TypeScript complet al experimentului.

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://alf.cotlacot.ro/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <xhtml:link rel="alternate" hreflang="ro" href="https://alf.cotlacot.ro/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://alf.cotlacot.ro/" />
+  </url>
+  <url>
+    <loc>https://alf.cotlacot.ro/povestea</loc>
+    <lastmod>2026-12-07</lastmod>
+    <xhtml:link rel="alternate" hreflang="ro" href="https://alf.cotlacot.ro/povestea" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://alf.cotlacot.ro/story" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://alf.cotlacot.ro/story" />
+  </url>
+  <url>
+    <loc>https://alf.cotlacot.ro/story</loc>
+    <lastmod>2026-12-07</lastmod>
+    <xhtml:link rel="alternate" hreflang="ro" href="https://alf.cotlacot.ro/povestea" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://alf.cotlacot.ro/story" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://alf.cotlacot.ro/story" />
+  </url>
+  <url>
+    <loc>https://alf.cotlacot.ro/sub-capota</loc>
+    <lastmod>2026-12-07</lastmod>
+    <xhtml:link rel="alternate" hreflang="ro" href="https://alf.cotlacot.ro/sub-capota" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://alf.cotlacot.ro/under-the-hood" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://alf.cotlacot.ro/under-the-hood" />
+  </url>
+  <url>
+    <loc>https://alf.cotlacot.ro/under-the-hood</loc>
+    <lastmod>2026-12-07</lastmod>
+    <xhtml:link rel="alternate" hreflang="ro" href="https://alf.cotlacot.ro/sub-capota" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://alf.cotlacot.ro/under-the-hood" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://alf.cotlacot.ro/under-the-hood" />
+  </url>
+</urlset>

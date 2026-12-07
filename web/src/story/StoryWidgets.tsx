@@ -27,7 +27,7 @@ export function StoryVideo({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [shouldLoad, setShouldLoad] = useState(
-    () => typeof IntersectionObserver === "undefined"
+    () => typeof window !== "undefined" && typeof IntersectionObserver === "undefined"
   );
   const inViewRef = useRef(false);
 
